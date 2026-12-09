@@ -58,8 +58,8 @@ print(audit_session(session.ledger))
 ## How This Work Is Done
 
 Directed and reviewed by **Barry W. Brook** (University of Tasmania) with independent multi-lab AI collaboration:
-- **Design synthesis, rules encoding & Python core:** Gemini (Antigravity).
-- **Comparative mechanical & regression audits:** Codex (`Sol`) and Claude (`Fable`).
+- **Design synthesis, rules encoding & Python core:** Gemini.
+- **Comparative mechanical & architectural audits:** Codex and Claude.
 
 ## Licence
 
