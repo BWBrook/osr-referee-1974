@@ -1,0 +1,67 @@
+{
+  "turn_minutes": 10,
+  "moves_per_turn": 2,
+  "encumbrance_bands": [
+    {"id": "light", "max_cn": 750, "feet_per_move": 120, "feet_per_turn": 240, "rate_inches": 12},
+    {"id": "medium", "max_cn": 1000, "feet_per_move": 90, "feet_per_turn": 180, "rate_inches": 9},
+    {"id": "heavy", "max_cn": 1500, "feet_per_move": 60, "feet_per_turn": 120, "rate_inches": 6},
+    {"id": "max", "max_cn": 3000, "feet_per_move": 30, "feet_per_turn": 60, "rate_inches": 3}
+  ],
+  "container_capacity_cn": {
+    "backpack": 300,
+    "large_sack": 300,
+    "small_sack": 50
+  },
+  "item_weights_cn": {
+    "coin": 1,
+    "gem": 1,
+    "jewelry": 20,
+    "scroll": 20,
+    "potion": 30,
+    "wineskin": 30,
+    "helmet": 50,
+    "misc_gear": 80,
+    "shield": 150,
+    "wand": 100,
+    "staff": 300
+  },
+  "gear_catalog": {
+    "backpack": {"cost_gp": 5, "weight_cn": 80, "capacity_cn": 300},
+    "large_sack": {"cost_gp": 2, "weight_cn": 40, "capacity_cn": 300},
+    "small_sack": {"cost_gp": 1, "weight_cn": 20, "capacity_cn": 50},
+    "torches_6": {"cost_gp": 1, "weight_cn": 80, "charges": 6, "turns_per_charge": 6},
+    "lantern": {"cost_gp": 10, "weight_cn": 80},
+    "oil_flask": {"cost_gp": 2, "weight_cn": 30, "turns_per_charge": 24},
+    "rations_standard_week": {"cost_gp": 5, "weight_cn": 80, "days": 7},
+    "rations_iron_week": {"cost_gp": 15, "weight_cn": 80, "days": 7},
+    "rope_50ft": {"cost_gp": 1, "weight_cn": 80},
+    "pole_10ft": {"cost_gp": 1, "weight_cn": 80},
+    "spikes_12": {"cost_gp": 1, "weight_cn": 80},
+    "holy_water": {"cost_gp": 25, "weight_cn": 30},
+    "mirror_steel": {"cost_gp": 5, "weight_cn": 20},
+    "wooden_cross": {"cost_gp": 2, "weight_cn": 20},
+    "silver_cross": {"cost_gp": 25, "weight_cn": 20}
+  },
+  "light_sources": {
+    "torch": {"turns": 6, "radius_ft": 30},
+    "lantern": {"turns": 24, "radius_ft": 30}
+  },
+  "rest_rules": {
+    "rest_interval_turns": 6,
+    "max_debt_before_fatigue": 5,
+    "pursuit_rest_debt": 2,
+    "fatigue_attack_penalty": -1,
+    "fatigue_speed_multiplier": 0.5
+  },
+  "checks": {
+    "wandering_d6_target": 6,
+    "loud_noise_triggers_extra_check": true,
+    "force_door_d6_max": 2,
+    "listen_door_d6_max_human": 1,
+    "listen_door_d6_max_demihuman": 2,
+    "search_secret_d6_max_default": 1,
+    "search_secret_d6_max_elf": 2,
+    "natural_heal_delay_days": 1,
+    "natural_heal_hp_per_day": 1
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": "0.1.0",
+  "yes_no_d20": {
+    "practically_impossible": {"no": [1, 17], "no_but": [18, 18], "yes_but": [19, 19], "yes": [20, 20]},
+    "very_unlikely": {"no": [1, 14], "no_but": [15, 16], "yes_but": [17, 18], "yes": [19, 20]},
+    "unlikely": {"no": [1, 10], "no_but": [11, 14], "yes_but": [15, 17], "yes": [18, 20]},
+    "middling": {"no": [1, 5], "no_but": [6, 10], "yes_but": [11, 15], "yes": [16, 20]},
+    "likely": {"no": [1, 3], "no_but": [4, 6], "yes_but": [7, 10], "yes": [11, 20]},
+    "very_likely": {"no": [1, 2], "no_but": [3, 4], "yes_but": [5, 6], "yes": [7, 20]},
+    "practically_certain": {"no": [1, 1], "no_but": [2, 2], "yes_but": [3, 3], "yes": [4, 20]}
+  },
+  "complication_twists_d20": [
+    "Torch or lamp sputters, costing 1 turn of light immediately.",
+    "Distant metal clangs echo through stone corridors.",
+    "A minor detail matches a clue spotted near the dungeon gate.",
+    "A loose flagstone shifts underfoot, revealing scratches around a seam.",
+    "Fresh wax drippings indicate recent traffic by another party.",
+    "Cold draft carries acrid smoke or damp rot from an unvisited wing.",
+    "A strap slips or buckle parts, requiring a hasty pause to secure gear.",
+    "Nearby masonry shows tool marks that were hidden behind soot.",
+    "A faction symbol appears chalked hastily by an earlier scout.",
+    "Loose coins or bone shards scatter, creating a sharp clatter.",
+    "Water begins seeping steadily from a hairline ceiling fissure.",
+    "An ordinary lock or hinge turns out to be booby-trapped or jammed.",
+    "A small creature darts across the floor toward a dark alcove.",
+    "Time slips while inspecting details: mark one extra exploration turn.",
+    "The local denizens hold an unexpected vantage or elevated ledge.",
+    "An inscription omits one vital line rubbed smooth by time.",
+    "A rusted key or token sits wedged inside a wall crevice.",
+    "Floor dust records two sets of tracks heading in opposite ways.",
+    "Heavy air causes brief coughing, spoiling stealth for the moment.",
+    "An unlooked-for opportunity opens if the troupe acts within one turn."
+  ],
+  "spark_verbs": [
+    "barter", "breach", "conceal", "contest", "decipher", "deflect", "dismantle", "echo", "entrap", "escort",
+    "extinguish", "flood", "forfeit", "forge", "forsake", "ignite", "impersonate", "intercept", "isolate", "lure"
+  ],
+  "spark_aspects": [
+    "alliance", "altar", "ambush", "archive", "beacon", "bribe", "cistern", "contract", "crypt", "debts",
+    "decoy", "effigy", "gate", "heirloom", "key", "oath", "passage", "ransom", "relic", "ward"
+  ],
+  "default_sealed_deck": [
+    {"id": "card_01", "kind": "revelation", "title": "Collapsed Miner Gallery", "payload": {"bonus_gp": 120, "clue": "Fresh iron pitons point toward a deeper smugglers cistern."}},
+    {"id": "card_02", "kind": "revelation", "title": "Watchman Cache", "payload": {"bonus_gp": 85, "potion": "healing_minor", "clue": "A slate tally marks guard relief times."}},
+    {"id": "card_03", "kind": "hazard", "title": "Counterweight Portcullis", "payload": {"trap": "falling_block", "bypass_hint": "Bronze lever concealed in the mortar."}},
+    {"id": "card_04", "kind": "parley", "title": "Stranded Surveyor", "payload": {"faction": "neutral", "offer": "Will exchange a hand-sketched corridor key for two days of rations."}}
+  ]
+}

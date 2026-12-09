@@ -1,0 +1,140 @@
+{
+  "attack_matrices": {
+    "fighting_man": [
+      {"min_level": 1, "max_level": 3, "ac": {"2": 17, "3": 16, "4": 15, "5": 14, "6": 13, "7": 12, "8": 11, "9": 10}},
+      {"min_level": 4, "max_level": 6, "ac": {"2": 15, "3": 14, "4": 13, "5": 12, "6": 11, "7": 10, "8": 9, "9": 8}},
+      {"min_level": 7, "max_level": 9, "ac": {"2": 12, "3": 11, "4": 10, "5": 9, "6": 8, "7": 7, "8": 6, "9": 5}},
+      {"min_level": 10, "max_level": 12, "ac": {"2": 10, "3": 9, "4": 8, "5": 7, "6": 6, "7": 5, "8": 4, "9": 3}},
+      {"min_level": 13, "max_level": 15, "ac": {"2": 8, "3": 7, "4": 6, "5": 5, "6": 4, "7": 3, "8": 2, "9": 1}},
+      {"min_level": 16, "max_level": 99, "ac": {"2": 5, "3": 4, "4": 3, "5": 2, "6": 1, "7": 1, "8": 1, "9": 1}}
+    ],
+    "cleric": [
+      {"min_level": 1, "max_level": 4, "ac": {"2": 17, "3": 16, "4": 15, "5": 14, "6": 13, "7": 12, "8": 11, "9": 10}},
+      {"min_level": 5, "max_level": 8, "ac": {"2": 15, "3": 14, "4": 13, "5": 12, "6": 11, "7": 10, "8": 9, "9": 8}},
+      {"min_level": 9, "max_level": 12, "ac": {"2": 12, "3": 11, "4": 10, "5": 9, "6": 8, "7": 7, "8": 6, "9": 5}},
+      {"min_level": 13, "max_level": 16, "ac": {"2": 10, "3": 9, "4": 8, "5": 7, "6": 6, "7": 5, "8": 4, "9": 3}},
+      {"min_level": 17, "max_level": 99, "ac": {"2": 8, "3": 7, "4": 6, "5": 5, "6": 4, "7": 3, "8": 2, "9": 1}}
+    ],
+    "magic_user": [
+      {"min_level": 1, "max_level": 5, "ac": {"2": 17, "3": 16, "4": 15, "5": 14, "6": 13, "7": 12, "8": 11, "9": 10}},
+      {"min_level": 6, "max_level": 10, "ac": {"2": 15, "3": 14, "4": 13, "5": 12, "6": 11, "7": 10, "8": 9, "9": 8}},
+      {"min_level": 11, "max_level": 15, "ac": {"2": 12, "3": 11, "4": 10, "5": 9, "6": 8, "7": 7, "8": 6, "9": 5}},
+      {"min_level": 16, "max_level": 99, "ac": {"2": 10, "3": 9, "4": 8, "5": 7, "6": 6, "7": 5, "8": 4, "9": 3}}
+    ],
+    "monster": [
+      {"min_hd": 0.0, "max_hd": 1.0, "min_pip": -99, "max_pip": 0, "ac": {"2": 17, "3": 16, "4": 15, "5": 14, "6": 13, "7": 12, "8": 11, "9": 10}},
+      {"min_hd": 1.0, "max_hd": 1.5, "min_pip": 1, "max_pip": 99, "ac": {"2": 16, "3": 15, "4": 14, "5": 13, "6": 12, "7": 11, "8": 10, "9": 9}},
+      {"min_hd": 2.0, "max_hd": 3.0, "min_pip": -99, "max_pip": 0, "ac": {"2": 15, "3": 14, "4": 13, "5": 12, "6": 11, "7": 10, "8": 9, "9": 8}},
+      {"min_hd": 3.01, "max_hd": 4.0, "min_pip": 1, "max_pip": 0, "ac": {"2": 13, "3": 12, "4": 11, "5": 10, "6": 9, "7": 8, "8": 7, "9": 6}},
+      {"min_hd": 4.01, "max_hd": 6.0, "min_pip": 1, "max_pip": 0, "ac": {"2": 12, "3": 11, "4": 10, "5": 9, "6": 8, "7": 7, "8": 6, "9": 5}},
+      {"min_hd": 6.01, "max_hd": 8.0, "min_pip": 1, "max_pip": 99, "ac": {"2": 11, "3": 10, "4": 9, "5": 8, "6": 7, "7": 6, "8": 5, "9": 4}},
+      {"min_hd": 9.0, "max_hd": 10.9, "min_pip": -99, "max_pip": 99, "ac": {"2": 9, "3": 8, "4": 7, "5": 6, "6": 5, "7": 4, "8": 3, "9": 2}},
+      {"min_hd": 11.0, "max_hd": 99.0, "min_pip": -99, "max_pip": 99, "ac": {"2": 7, "3": 6, "4": 5, "5": 4, "6": 3, "7": 2, "8": 1, "9": 1}}
+    ]
+  },
+  "armor_types": {
+    "no_armor": {"base_ac": 9, "shield": false, "weight_cn": 0, "cost_gp": 0},
+    "shield_only": {"base_ac": 8, "shield": true, "weight_cn": 150, "cost_gp": 10},
+    "leather": {"base_ac": 7, "shield": false, "weight_cn": 250, "cost_gp": 15},
+    "leather_shield": {"base_ac": 6, "shield": true, "weight_cn": 400, "cost_gp": 25},
+    "chain": {"base_ac": 5, "shield": false, "weight_cn": 500, "cost_gp": 30},
+    "chain_shield": {"base_ac": 4, "shield": true, "weight_cn": 650, "cost_gp": 40},
+    "plate": {"base_ac": 3, "shield": false, "weight_cn": 750, "cost_gp": 50},
+    "plate_shield": {"base_ac": 2, "shield": true, "weight_cn": 900, "cost_gp": 60}
+  },
+  "melee_weapons": {
+    "dagger": {"name": "Dagger", "weapon_class": 1, "cost_gp": 3, "weight_cn": 20, "damage": "1d6", "mods": {"no_armor": 1, "shield_only": -1, "leather": 0, "leather_shield": -1, "chain": -2, "chain_shield": -3, "plate": -5, "plate_shield": -5, "mount": -1, "mount_barded": -3}, "prone_zero_armors": ["plate", "plate_shield"]},
+    "hand_axe": {"name": "Hand Axe", "weapon_class": 1, "cost_gp": 3, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": 0, "leather_shield": -2, "chain": -3, "chain_shield": -3, "plate": -4, "plate_shield": -5, "mount": -2, "mount_barded": -4}, "prone_zero_armors": []},
+    "mace": {"name": "Mace", "weapon_class": 3, "cost_gp": 5, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": -1, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -1, "chain_shield": -1, "plate": 0, "plate_shield": -1, "mount": -3, "mount_barded": -5}, "prone_zero_armors": []},
+    "sword": {"name": "Sword", "weapon_class": 4, "cost_gp": 10, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -1, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -1, "mount_barded": -3}, "prone_zero_armors": ["plate", "plate_shield"]},
+    "battle_axe": {"name": "Battle Axe", "weapon_class": 5, "cost_gp": 7, "weight_cn": 100, "damage": "1d6", "mods": {"no_armor": -1, "shield_only": -1, "leather": -1, "leather_shield": -1, "chain": 0, "chain_shield": 0, "plate": -2, "plate_shield": -3, "mount": 0, "mount_barded": -2}, "prone_zero_armors": []},
+    "morning_star": {"name": "Morning Star", "weapon_class": 6, "cost_gp": 6, "weight_cn": 100, "damage": "1d6", "mods": {"no_armor": 1, "shield_only": 0, "leather": 1, "leather_shield": 0, "chain": 1, "chain_shield": 0, "plate": -1, "plate_shield": -1, "mount": -1, "mount_barded": -1}, "prone_zero_armors": []},
+    "flail": {"name": "Flail", "weapon_class": 7, "cost_gp": 8, "weight_cn": 100, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": 0, "leather": 0, "leather_shield": 0, "chain": 1, "chain_shield": 0, "plate": 1, "plate_shield": 0, "mount": 1, "mount_barded": -1}, "prone_zero_armors": []},
+    "spear": {"name": "Spear", "weapon_class": 8, "cost_gp": 1, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": -1, "shield_only": -2, "leather": -1, "leather_shield": -2, "chain": -3, "chain_shield": -3, "plate": -4, "plate_shield": -5, "mount": 0, "mount_barded": -2}, "prone_zero_armors": ["plate", "plate_shield"]},
+    "pole_arm": {"name": "Pole Arm", "weapon_class": 9, "cost_gp": 7, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": 1, "shield_only": 1, "leather": 1, "leather_shield": 0, "chain": 0, "chain_shield": -1, "plate": -2, "plate_shield": -3, "mount": 1, "mount_barded": -1}, "prone_zero_armors": ["plate", "plate_shield"]},
+    "halberd": {"name": "Halberd", "weapon_class": 9, "cost_gp": 7, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": -1, "shield_only": -1, "leather": -1, "leather_shield": 0, "chain": 1, "chain_shield": 1, "plate": 0, "plate_shield": -1, "mount": 0, "mount_barded": -2}, "prone_zero_armors": []},
+    "two_handed_sword": {"name": "Two-Handed Sword", "weapon_class": 10, "cost_gp": 15, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": 1, "shield_only": 1, "leather": 1, "leather_shield": 1, "chain": 2, "chain_shield": 2, "plate": 1, "plate_shield": 0, "mount": 1, "mount_barded": -1}, "prone_zero_armors": []},
+    "lance": {"name": "Mounted Lance", "weapon_class": 11, "cost_gp": 4, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": 2, "shield_only": 2, "leather": 2, "leather_shield": 2, "chain": 1, "chain_shield": 0, "plate": -1, "plate_shield": -2, "mount": 2, "mount_barded": 0}, "prone_zero_armors": []},
+    "pike": {"name": "Pike", "weapon_class": 12, "cost_gp": 5, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": -1, "shield_only": -1, "leather": -1, "leather_shield": -1, "chain": -1, "chain_shield": -1, "plate": -2, "plate_shield": -3, "mount": 2, "mount_barded": 0}, "prone_zero_armors": []},
+    "staff": {"name": "Staff", "weapon_class": 4, "cost_gp": 1, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -1, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -1, "mount_barded": -3}, "prone_zero_armors": []},
+    "club": {"name": "Club", "weapon_class": 2, "cost_gp": 1, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -2, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -2, "mount_barded": -4}, "prone_zero_armors": []}
+  },
+  "missile_weapons": {
+    "short_bow": {
+      "name": "Short Bow", "cost_gp": 25, "weight_cn": 50, "damage": "1d6", "rof": 2,
+      "ranges_ft": {"short": 50, "medium": 100, "long": 150},
+      "mods": {
+        "no_armor": [1, 0, -1], "shield_only": [1, 0, -1], "leather": [1, 0, -1],
+        "leather_shield": [0, -1, -2], "chain": [-1, -2, -3], "chain_shield": [-2, -3, -4],
+        "plate": [-4, -5, null], "plate_shield": [-5, null, null],
+        "mount": [-3, -5, null], "mount_barded": [-5, null, null]
+      }
+    },
+    "light_crossbow": {
+      "name": "Light Crossbow", "cost_gp": 15, "weight_cn": 50, "damage": "1d6", "rof": 1,
+      "ranges_ft": {"short": 60, "medium": 120, "long": 180},
+      "mods": {
+        "no_armor": [2, 1, 0], "shield_only": [2, 0, -1], "leather": [2, 0, -1],
+        "leather_shield": [1, 0, -2], "chain": [-1, -2, -3], "chain_shield": [-3, -4, null],
+        "plate": [-4, -5, null], "plate_shield": [-5, null, null],
+        "mount": [-2, -3, null], "mount_barded": [-5, null, null]
+      }
+    },
+    "long_bow": {
+      "name": "Long Bow", "cost_gp": 40, "weight_cn": 50, "damage": "1d6", "rof": 2,
+      "ranges_ft": {"short": 70, "medium": 140, "long": 210},
+      "mods": {
+        "no_armor": [2, 1, 0], "shield_only": [2, 1, 0], "leather": [2, 1, 0],
+        "leather_shield": [2, 1, -1], "chain": [1, 0, -2], "chain_shield": [-1, -2, -3],
+        "plate": [-2, -4, null], "plate_shield": [-4, -5, null],
+        "mount": [0, -2, -5], "mount_barded": [-2, -4, null]
+      }
+    },
+    "composite_bow": {
+      "name": "Composite Bow", "cost_gp": 50, "weight_cn": 50, "damage": "1d6", "rof": 2,
+      "ranges_ft": {"short": 80, "medium": 160, "long": 240},
+      "mods": {
+        "no_armor": [2, 1, 0], "shield_only": [2, 1, 0], "leather": [2, 1, 0],
+        "leather_shield": [2, 0, -1], "chain": [1, -1, -3], "chain_shield": [-1, -3, -4],
+        "plate": [-2, -5, null], "plate_shield": [-4, null, null],
+        "mount": [0, -3, -5], "mount_barded": [-3, -5, null]
+      }
+    },
+    "heavy_crossbow": {
+      "name": "Heavy Crossbow", "cost_gp": 25, "weight_cn": 100, "damage": "1d6", "rof": 0.5,
+      "ranges_ft": {"short": 80, "medium": 160, "long": 240},
+      "mods": {
+        "no_armor": [3, 2, 1], "shield_only": [3, 1, 0], "leather": [3, 1, 0],
+        "leather_shield": [2, 0, -1], "chain": [1, -1, -2], "chain_shield": [0, -2, -3],
+        "plate": [-1, -3, -4], "plate_shield": [-3, -4, -5],
+        "mount": [0, -2, -5], "mount_barded": [-2, -4, null]
+      }
+    }
+  },
+  "turning_undead": {
+    "skeleton": ["7", "T", "T", "D", "D", "D", "D", "D"],
+    "zombie": ["9", "7", "T", "T", "D", "D", "D", "D"],
+    "ghoul": ["11", "9", "7", "T", "T", "D", "D", "D"],
+    "wight": ["N", "11", "9", "7", "T", "T", "D", "D"],
+    "wraith": ["N", "N", "11", "9", "7", "T", "T", "D"],
+    "mummy": ["N", "N", "N", "11", "9", "7", "T", "T"],
+    "spectre": ["N", "N", "N", "N", "11", "9", "7", "T"],
+    "vampire": ["N", "N", "N", "N", "N", "11", "9", "7"]
+  },
+  "reaction_2d6": [
+    {"min": 2, "max": 2, "outcome": "attack_immediate"},
+    {"min": 3, "max": 5, "outcome": "hostile"},
+    {"min": 6, "max": 8, "outcome": "uncertain"},
+    {"min": 9, "max": 11, "outcome": "agreeable"},
+    {"min": 12, "max": 12, "outcome": "enthusiastic"}
+  ],
+  "weapon_class_rules": {
+    "delta_ge_2_round1_first": true,
+    "delta_le_neg2_round2plus_first": true,
+    "delta_4_to_7_attacks": 2,
+    "delta_ge_8_attacks": 3,
+    "parry_penalty": -2,
+    "break_on_parry_hit_delta": 4,
+    "parry_counter_delta": 4
+  }
+}

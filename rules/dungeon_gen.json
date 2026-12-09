@@ -1,0 +1,109 @@
+{
+  "version": "0.1.0",
+  "periodic_check_d20": [
+    {"min": 1, "max": 1, "kind": "wandering_monster"},
+    {"min": 2, "max": 2, "kind": "trap_trigger"},
+    {"min": 3, "max": 3, "kind": "dead_end"},
+    {"min": 4, "max": 4, "kind": "stairs"},
+    {"min": 5, "max": 7, "kind": "continue_straight", "feet": 60},
+    {"min": 8, "max": 11, "kind": "door"},
+    {"min": 12, "max": 15, "kind": "side_passage_or_turn"},
+    {"min": 16, "max": 20, "kind": "chamber"}
+  ],
+  "door_placement_d12": [
+    {"min": 1, "max": 4, "side": "left"},
+    {"min": 5, "max": 8, "side": "right"},
+    {"min": 9, "max": 12, "side": "ahead"}
+  ],
+  "beyond_door_d12": [
+    {"min": 1, "max": 2, "kind": "parallel_or_10x10"},
+    {"min": 3, "max": 3, "kind": "passage_straight"},
+    {"min": 4, "max": 5, "kind": "passage_90_branch"},
+    {"min": 6, "max": 12, "kind": "chamber"}
+  ],
+  "passage_width_d12": [
+    {"min": 1, "max": 1, "width_ft": 5},
+    {"min": 2, "max": 8, "width_ft": 10},
+    {"min": 9, "max": 11, "width_ft": 20},
+    {"min": 12, "max": 12, "width_ft": 30}
+  ],
+  "orthogonal_turns_d12": [
+    {"min": 1, "max": 6, "turn_deg": -90, "label": "left_90"},
+    {"min": 7, "max": 12, "turn_deg": 90, "label": "right_90"}
+  ],
+  "chamber_shapes_d12": [
+    {"min": 1, "max": 1, "shape": "square", "width_ft": 20, "height_ft": 20, "room_alt": [10, 10]},
+    {"min": 2, "max": 4, "shape": "square", "width_ft": 20, "height_ft": 20, "room_alt": [20, 20]},
+    {"min": 5, "max": 5, "shape": "square", "width_ft": 30, "height_ft": 30, "room_alt": [30, 30]},
+    {"min": 6, "max": 6, "shape": "square", "width_ft": 40, "height_ft": 40, "room_alt": [40, 40]},
+    {"min": 7, "max": 7, "shape": "rectangle", "width_ft": 20, "height_ft": 30, "room_alt": [10, 20]},
+    {"min": 8, "max": 9, "shape": "rectangle", "width_ft": 20, "height_ft": 30, "room_alt": [20, 30]},
+    {"min": 10, "max": 10, "shape": "rectangle", "width_ft": 30, "height_ft": 50, "room_alt": [20, 40]},
+    {"min": 11, "max": 11, "shape": "rectangle", "width_ft": 40, "height_ft": 60, "room_alt": [30, 40]},
+    {"min": 12, "max": 12, "shape": "unusual", "width_ft": 0, "height_ft": 0, "room_alt": [0, 0]}
+  ],
+  "unusual_shape_d12": [
+    {"min": 1, "max": 3, "shape": "circle", "diameter_ft": 30},
+    {"min": 4, "max": 5, "shape": "triangle", "diameter_ft": 30},
+    {"min": 6, "max": 7, "shape": "trapezoid", "diameter_ft": 40},
+    {"min": 8, "max": 9, "shape": "irregular", "diameter_ft": 50},
+    {"min": 10, "max": 10, "shape": "oval", "diameter_ft": 60},
+    {"min": 11, "max": 11, "shape": "hexagon", "diameter_ft": 70},
+    {"min": 12, "max": 12, "shape": "octagon", "diameter_ft": 80}
+  ],
+  "exit_count_d6": [
+    {"min": 1, "max": 2, "exits": 1},
+    {"min": 3, "max": 4, "exits": 2},
+    {"min": 5, "max": 5, "exits": 3},
+    {"min": 6, "max": 6, "exits": 4}
+  ],
+  "exit_location_d12": [
+    {"min": 1, "max": 5, "wall": "opposite", "direction_deg": 0},
+    {"min": 6, "max": 8, "wall": "left", "direction_deg": -90},
+    {"min": 9, "max": 11, "wall": "right", "direction_deg": 90},
+    {"min": 12, "max": 12, "wall": "same_side", "direction_deg": 180}
+  ],
+  "chamber_contents_d20": [
+    {"min": 1, "max": 12, "kind": "empty"},
+    {"min": 13, "max": 14, "kind": "monster_only"},
+    {"min": 15, "max": 17, "kind": "monster_and_treasure"},
+    {"min": 18, "max": 18, "kind": "sealed_envelope"},
+    {"min": 19, "max": 19, "kind": "trap"},
+    {"min": 20, "max": 20, "kind": "unguarded_treasure"}
+  ],
+  "stairs_d20": [
+    {"min": 1, "max": 1, "delta_depth": -1, "chute_chance_in_6": 1, "description": "Ascends one depth toward a dead-end landing"},
+    {"min": 2, "max": 2, "delta_depth": 2, "chute_chance_in_6": 1, "description": "Descends two depths into a steep gallery"},
+    {"min": 3, "max": 4, "delta_depth": -1, "chute_chance_in_6": 0, "description": "Narrow stone chimney rising one level"},
+    {"min": 5, "max": 5, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Shaft descending two depths"},
+    {"min": 6, "max": 11, "delta_depth": 1, "chute_chance_in_6": 0, "description": "Trap-door stairwell down one level"},
+    {"min": 12, "max": 13, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Trap-door stairwell down two levels"},
+    {"min": 14, "max": 18, "delta_depth": 1, "chute_chance_in_6": 0, "description": "Broad steps descending one depth"},
+    {"min": 19, "max": 20, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Winding stairs down two depths"}
+  ],
+  "traps_d20": [
+    {"min": 1, "max": 5, "kind": "secret_door", "hazard": null, "damage": null},
+    {"min": 6, "max": 7, "kind": "pit", "hazard": "pit_trap", "damage": "1d6"},
+    {"min": 8, "max": 8, "kind": "spiked_pit", "hazard": "pit_trap", "damage": "2d6"},
+    {"min": 9, "max": 11, "kind": "descending_lift_room", "hazard": null, "damage": null},
+    {"min": 12, "max": 14, "kind": "sliding_stone_block", "hazard": "falling_block", "damage": "1d6"},
+    {"min": 15, "max": 16, "kind": "dart_volley", "hazard": "poison_arrow", "damage": "1d6"},
+    {"min": 17, "max": 18, "kind": "gas_vent", "hazard": "lethal_gas", "damage": "0"},
+    {"min": 19, "max": 19, "kind": "spear_trap", "hazard": "poison_spear", "damage": "1d6"},
+    {"min": 20, "max": 20, "kind": "sealed_envelope", "hazard": null, "damage": null}
+  ],
+  "gas_d12": [
+    {"min": 1, "max": 6, "effect": "obscure_vision", "hazard": null},
+    {"min": 7, "max": 7, "effect": "blind_1d6_turns", "hazard": "blind_gas"},
+    {"min": 8, "max": 8, "effect": "fear_flee_120ft", "hazard": "fear_gas"},
+    {"min": 9, "max": 9, "effect": "sleep_2d6_turns", "hazard": "sleep_gas"},
+    {"min": 10, "max": 11, "effect": "euphoria_plus1_attack_short", "hazard": null},
+    {"min": 12, "max": 12, "effect": "lethal_fumes", "hazard": "lethal_gas"}
+  ],
+  "treasure_by_depth": [
+    {"min_depth": 1, "max_depth": 1, "sp_dice": "1d6", "sp_mult": 100, "gp_dice": "1d6", "gp_mult": 10, "gems_d12_max": 1, "gems_dice": "1d6", "magic_d12_max": 1},
+    {"min_depth": 2, "max_depth": 3, "sp_dice": "1d12", "sp_mult": 100, "gp_dice": "1d6", "gp_mult": 100, "gems_d12_max": 2, "gems_dice": "1d6", "magic_d12_max": 1},
+    {"min_depth": 4, "max_depth": 5, "sp_dice": "1d6", "sp_mult": 1000, "gp_dice": "1d6", "gp_mult": 200, "gems_d12_max": 4, "gems_dice": "1d6", "magic_d12_max": 2},
+    {"min_depth": 6, "max_depth": 7, "sp_dice": "1d6", "sp_mult": 2000, "gp_dice": "1d6", "gp_mult": 500, "gems_d12_max": 6, "gems_dice": "1d6", "magic_d12_max": 3}
+  ]
+}

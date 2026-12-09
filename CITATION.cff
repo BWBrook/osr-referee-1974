@@ -1,10 +1,23 @@
 cff-version: 1.2.0
 message: "If you use this work, please cite it as below."
-title: "Project name"
+title: "osr-referee-1974: AI-Referee-Native 1974 0e OSR Dungeon Engine and Procedural Oracle Suite"
 authors:
   - family-names: Brook
     given-names: Barry W.
     orcid: "https://orcid.org/0000-0002-2491-1517"
     affiliation: University of Tasmania
 license: MIT
-repository-code: "https://github.com/BWBrook/project-name"
+repository-code: "https://github.com/BWBrook/osr-referee-1974"
+keywords:
+  - osr
+  - zero-edition
+  - solo-rpg
+  - ai-referee
+  - procedural-generation
+  - python
+abstract: >-
+  Deterministic Python 3.11+ standard-library dungeon core, structured
+  1974-style old-school rules tables, sealed procedural generators, oracle
+  arbitration, and hash-chained audit protocol designed for autonomous AI
+  refereeing and solo or troupe tabletop play. AI collaborators named in the
+  design and build record: Gemini (Antigravity), Codex (Sol), and Claude (Fable).

@@ -1,0 +1,213 @@
+{
+  "ability_modifiers": {
+    "prime_requisite_xp": [
+      {"min": 3, "max": 6, "pct": -20},
+      {"min": 7, "max": 8, "pct": -10},
+      {"min": 9, "max": 12, "pct": 0},
+      {"min": 13, "max": 14, "pct": 5},
+      {"min": 15, "max": 18, "pct": 10}
+    ],
+    "constitution_hp_per_die": [
+      {"min": 3, "max": 6, "mod": -1, "shock_pct": 0},
+      {"min": 7, "max": 8, "mod": 0, "shock_pct": 45},
+      {"min": 9, "max": 12, "mod": 0, "shock_pct": 75},
+      {"min": 13, "max": 14, "mod": 0, "shock_pct": 100},
+      {"min": 15, "max": 18, "mod": 1, "shock_pct": 100}
+    ],
+    "dexterity_missile": [
+      {"min": 3, "max": 8, "mod": -1},
+      {"min": 9, "max": 12, "mod": 0},
+      {"min": 13, "max": 18, "mod": 1}
+    ],
+    "charisma_hirelings": [
+      {"min": 3, "max": 4, "max_retainers": 1, "loyalty_mod": -2},
+      {"min": 5, "max": 6, "max_retainers": 2, "loyalty_mod": -1},
+      {"min": 7, "max": 9, "max_retainers": 3, "loyalty_mod": 0},
+      {"min": 10, "max": 12, "max_retainers": 4, "loyalty_mod": 0},
+      {"min": 13, "max": 15, "max_retainers": 5, "loyalty_mod": 1},
+      {"min": 16, "max": 17, "max_retainers": 6, "loyalty_mod": 2},
+      {"min": 18, "max": 18, "max_retainers": 12, "loyalty_mod": 4}
+    ],
+    "intelligence_languages": {
+      "11": 1, "12": 2, "13": 3, "14": 4, "15": 5, "16": 6, "17": 7, "18": 8
+    }
+  },
+  "classes": {
+    "fighting_man": {
+      "name": "Fighting-Man",
+      "prime_requisite": "str",
+      "hit_die": 6,
+      "allowed_armor": ["none", "leather", "chain", "plate", "shield"],
+      "allowed_weapons": "all",
+      "progression": [
+        {"level": 1, "title": "Veteran", "xp": 0, "hd_dice": 1, "hd_pip": 1},
+        {"level": 2, "title": "Warrior", "xp": 2000, "hd_dice": 2, "hd_pip": 0},
+        {"level": 3, "title": "Swordsman", "xp": 4000, "hd_dice": 3, "hd_pip": 0},
+        {"level": 4, "title": "Hero", "xp": 8000, "hd_dice": 4, "hd_pip": 0},
+        {"level": 5, "title": "Swashbuckler", "xp": 16000, "hd_dice": 5, "hd_pip": 1},
+        {"level": 6, "title": "Myrmidon", "xp": 32000, "hd_dice": 6, "hd_pip": 0},
+        {"level": 7, "title": "Champion", "xp": 64000, "hd_dice": 7, "hd_pip": 1},
+        {"level": 8, "title": "Superhero", "xp": 120000, "hd_dice": 8, "hd_pip": 2},
+        {"level": 9, "title": "Lord", "xp": 240000, "hd_dice": 9, "hd_pip": 3},
+        {"level": 10, "title": "Lord 10th", "xp": 360000, "hd_dice": 10, "hd_pip": 1},
+        {"level": 11, "title": "Lord 11th", "xp": 480000, "hd_dice": 10, "hd_pip": 3},
+        {"level": 12, "title": "Lord 12th", "xp": 600000, "hd_dice": 11, "hd_pip": 1},
+        {"level": 13, "title": "Lord 13th", "xp": 720000, "hd_dice": 11, "hd_pip": 3}
+      ],
+      "save_table": "fighting_man",
+      "attack_table": "fighting_man"
+    },
+    "cleric": {
+      "name": "Cleric",
+      "prime_requisite": "wis",
+      "hit_die": 6,
+      "allowed_armor": ["none", "leather", "chain", "plate", "shield"],
+      "allowed_weapons": ["club", "flail", "mace", "morning_star", "staff"],
+      "progression": [
+        {"level": 1, "title": "Acolyte", "xp": 0, "hd_dice": 1, "hd_pip": 0, "spells": [0, 0, 0, 0, 0]},
+        {"level": 2, "title": "Adept", "xp": 1500, "hd_dice": 2, "hd_pip": 0, "spells": [1, 0, 0, 0, 0]},
+        {"level": 3, "title": "Village Priest", "xp": 3000, "hd_dice": 3, "hd_pip": 0, "spells": [2, 0, 0, 0, 0]},
+        {"level": 4, "title": "Vicar", "xp": 6000, "hd_dice": 4, "hd_pip": 0, "spells": [2, 1, 0, 0, 0]},
+        {"level": 5, "title": "Curate", "xp": 12000, "hd_dice": 4, "hd_pip": 1, "spells": [2, 2, 0, 0, 0]},
+        {"level": 6, "title": "Bishop", "xp": 25000, "hd_dice": 5, "hd_pip": 0, "spells": [2, 2, 1, 1, 0]},
+        {"level": 7, "title": "Lama", "xp": 50000, "hd_dice": 6, "hd_pip": 0, "spells": [2, 2, 2, 1, 1]},
+        {"level": 8, "title": "Patriarch", "xp": 100000, "hd_dice": 7, "hd_pip": 0, "spells": [2, 2, 2, 2, 2]},
+        {"level": 9, "title": "Patriarch 9th", "xp": 200000, "hd_dice": 7, "hd_pip": 1, "spells": [3, 3, 3, 2, 2]},
+        {"level": 10, "title": "Patriarch 10th", "xp": 300000, "hd_dice": 7, "hd_pip": 2, "spells": [3, 3, 3, 3, 3]},
+        {"level": 11, "title": "Patriarch 11th", "xp": 400000, "hd_dice": 7, "hd_pip": 3, "spells": [4, 4, 4, 3, 3]},
+        {"level": 12, "title": "Patriarch 12th", "xp": 500000, "hd_dice": 8, "hd_pip": 1, "spells": [4, 4, 4, 4, 4]},
+        {"level": 13, "title": "Patriarch 13th", "xp": 600000, "hd_dice": 8, "hd_pip": 2, "spells": [5, 5, 5, 4, 4]}
+      ],
+      "save_table": "cleric",
+      "attack_table": "cleric"
+    },
+    "magic_user": {
+      "name": "Magic-User",
+      "prime_requisite": "int",
+      "hit_die": 6,
+      "allowed_armor": ["none"],
+      "allowed_weapons": ["dagger", "staff"],
+      "progression": [
+        {"level": 1, "title": "Medium", "xp": 0, "hd_dice": 1, "hd_pip": 0, "spells": [1, 0, 0, 0, 0, 0]},
+        {"level": 2, "title": "Seer", "xp": 2500, "hd_dice": 1, "hd_pip": 1, "spells": [2, 0, 0, 0, 0, 0]},
+        {"level": 3, "title": "Conjurer", "xp": 5000, "hd_dice": 2, "hd_pip": 0, "spells": [3, 1, 0, 0, 0, 0]},
+        {"level": 4, "title": "Theurgist", "xp": 10000, "hd_dice": 2, "hd_pip": 1, "spells": [4, 2, 0, 0, 0, 0]},
+        {"level": 5, "title": "Thaumaturgist", "xp": 20000, "hd_dice": 3, "hd_pip": 0, "spells": [4, 2, 1, 0, 0, 0]},
+        {"level": 6, "title": "Magician", "xp": 35000, "hd_dice": 3, "hd_pip": 1, "spells": [4, 2, 2, 0, 0, 0]},
+        {"level": 7, "title": "Enchanter", "xp": 50000, "hd_dice": 4, "hd_pip": 0, "spells": [4, 3, 2, 1, 0, 0]},
+        {"level": 8, "title": "Warlock", "xp": 75000, "hd_dice": 5, "hd_pip": 0, "spells": [4, 3, 3, 2, 0, 0]},
+        {"level": 9, "title": "Sorcerer", "xp": 100000, "hd_dice": 6, "hd_pip": 1, "spells": [4, 3, 3, 2, 1, 0]},
+        {"level": 10, "title": "Necromancer", "xp": 200000, "hd_dice": 7, "hd_pip": 0, "spells": [4, 4, 3, 3, 2, 0]},
+        {"level": 11, "title": "Wizard", "xp": 300000, "hd_dice": 8, "hd_pip": 1, "spells": [4, 4, 4, 3, 3, 0]},
+        {"level": 12, "title": "Wizard 12th", "xp": 400000, "hd_dice": 8, "hd_pip": 2, "spells": [4, 4, 4, 4, 3, 1]},
+        {"level": 13, "title": "Wizard 13th", "xp": 500000, "hd_dice": 8, "hd_pip": 3, "spells": [5, 5, 5, 4, 4, 2]}
+      ],
+      "save_table": "magic_user",
+      "attack_table": "magic_user"
+    },
+    "dwarf": {
+      "name": "Dwarf",
+      "base_class": "fighting_man",
+      "level_cap": 6,
+      "prime_requisite": "str",
+      "hit_die": 6,
+      "allowed_armor": ["none", "leather", "chain", "plate", "shield"],
+      "allowed_weapons": "all_non_two_handed",
+      "save_table": "dwarf_halfling",
+      "attack_table": "fighting_man",
+      "traits": ["stonecraft_secret_doors", "languages_gnomish_goblin_kobold"]
+    },
+    "elf": {
+      "name": "Elf",
+      "dual_classes": ["fighting_man", "magic_user"],
+      "level_caps": {"fighting_man": 4, "magic_user": 8},
+      "prime_requisite": "str_or_int",
+      "hit_die": 6,
+      "allowed_armor": ["none", "leather", "chain", "plate", "shield"],
+      "allowed_weapons": "all",
+      "save_table": "best_of_fm_mu",
+      "attack_table": "best_of_fm_mu",
+      "traits": ["secret_door_keen_sight", "immune_ghoul_paralysis", "single_active_role_per_expedition"]
+    },
+    "halfling": {
+      "name": "Halfling",
+      "base_class": "fighting_man",
+      "level_cap": 4,
+      "prime_requisite": "str",
+      "hit_die": 6,
+      "allowed_armor": ["none", "leather", "chain", "plate", "shield"],
+      "allowed_weapons": "small_or_standard",
+      "missile_bonus": 2,
+      "save_table": "dwarf_halfling",
+      "attack_table": "fighting_man",
+      "traits": ["missile_bonus_plus_2", "stealth_in_cover"]
+    }
+  },
+  "saving_throws": {
+    "categories": [
+      "death_poison",
+      "wands_polymorph_paralysis",
+      "petrification",
+      "dragon_breath",
+      "staves_spells"
+    ],
+    "fighting_man": [
+      {"min_level": 1, "max_level": 3, "targets": {"death_poison": 12, "wands_polymorph_paralysis": 13, "petrification": 14, "dragon_breath": 15, "staves_spells": 16}},
+      {"min_level": 4, "max_level": 6, "targets": {"death_poison": 10, "wands_polymorph_paralysis": 11, "petrification": 12, "dragon_breath": 13, "staves_spells": 14}},
+      {"min_level": 7, "max_level": 9, "targets": {"death_poison": 8, "wands_polymorph_paralysis": 9, "petrification": 10, "dragon_breath": 10, "staves_spells": 12}},
+      {"min_level": 10, "max_level": 12, "targets": {"death_poison": 6, "wands_polymorph_paralysis": 7, "petrification": 8, "dragon_breath": 8, "staves_spells": 10}},
+      {"min_level": 13, "max_level": 99, "targets": {"death_poison": 4, "wands_polymorph_paralysis": 5, "petrification": 5, "dragon_breath": 5, "staves_spells": 8}}
+    ],
+    "cleric": [
+      {"min_level": 1, "max_level": 4, "targets": {"death_poison": 11, "wands_polymorph_paralysis": 12, "petrification": 14, "dragon_breath": 16, "staves_spells": 15}},
+      {"min_level": 5, "max_level": 8, "targets": {"death_poison": 9, "wands_polymorph_paralysis": 10, "petrification": 12, "dragon_breath": 14, "staves_spells": 12}},
+      {"min_level": 9, "max_level": 12, "targets": {"death_poison": 6, "wands_polymorph_paralysis": 7, "petrification": 9, "dragon_breath": 11, "staves_spells": 9}},
+      {"min_level": 13, "max_level": 99, "targets": {"death_poison": 3, "wands_polymorph_paralysis": 5, "petrification": 7, "dragon_breath": 8, "staves_spells": 7}}
+    ],
+    "magic_user": [
+      {"min_level": 1, "max_level": 5, "targets": {"death_poison": 13, "wands_polymorph_paralysis": 14, "petrification": 13, "dragon_breath": 16, "staves_spells": 15}},
+      {"min_level": 6, "max_level": 10, "targets": {"death_poison": 11, "wands_polymorph_paralysis": 12, "petrification": 11, "dragon_breath": 14, "staves_spells": 12}},
+      {"min_level": 11, "max_level": 15, "targets": {"death_poison": 8, "wands_polymorph_paralysis": 9, "petrification": 8, "dragon_breath": 11, "staves_spells": 8}},
+      {"min_level": 16, "max_level": 99, "targets": {"death_poison": 5, "wands_polymorph_paralysis": 6, "petrification": 5, "dragon_breath": 8, "staves_spells": 3}}
+    ],
+    "dwarf_halfling": [
+      {"min_level": 1, "max_level": 2, "targets": {"death_poison": 10, "wands_polymorph_paralysis": 11, "petrification": 12, "dragon_breath": 13, "staves_spells": 14}},
+      {"min_level": 3, "max_level": 5, "targets": {"death_poison": 8, "wands_polymorph_paralysis": 9, "petrification": 10, "dragon_breath": 10, "staves_spells": 12}},
+      {"min_level": 6, "max_level": 99, "targets": {"death_poison": 6, "wands_polymorph_paralysis": 7, "petrification": 8, "dragon_breath": 8, "staves_spells": 10}}
+    ]
+  },
+  "hazard_save_map": {
+    "poison_needle": "death_poison",
+    "poison_arrow": "death_poison",
+    "poison_spear": "death_poison",
+    "lethal_gas": "death_poison",
+    "sleep_gas": "wands_polymorph_paralysis",
+    "fear_gas": "staves_spells",
+    "blind_gas": "wands_polymorph_paralysis",
+    "paralysis_touch": "wands_polymorph_paralysis",
+    "petrify_gaze": "petrification",
+    "breath_attack": "dragon_breath",
+    "pit_trap": "evasion_or_death",
+    "falling_block": "petrification"
+  },
+  "retainers": {
+    "hiring_reaction_2d6": [
+      {"min": 2, "max": 2, "outcome": "attack"},
+      {"min": 3, "max": 5, "outcome": "hostile"},
+      {"min": 6, "max": 8, "outcome": "uncertain"},
+      {"min": 9, "max": 11, "outcome": "accept"},
+      {"min": 12, "max": 12, "outcome": "enthusiastic", "loyalty_bonus": 3}
+    ],
+    "loyalty_morale_mods": [
+      {"min": -99, "max": 3, "mod": -99, "auto_desert": true},
+      {"min": 4, "max": 6, "mod": -2, "auto_desert": false},
+      {"min": 7, "max": 8, "mod": -1, "auto_desert": false},
+      {"min": 9, "max": 12, "mod": 0, "auto_desert": false},
+      {"min": 13, "max": 14, "mod": 1, "auto_desert": false},
+      {"min": 15, "max": 18, "mod": 2, "auto_desert": false},
+      {"min": 19, "max": 99, "mod": 99, "never_check": true}
+    ],
+    "starter_free_retainer_cap": 2,
+    "heir_estate_tax_pct": 10
+  }
+}

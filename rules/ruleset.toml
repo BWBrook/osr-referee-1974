@@ -1,0 +1,255 @@
+version = "0.1.0"
+name = "osr-referee-1974-core"
+era = "1974-0e"
+summary = "Layer 1 playable dungeon core with deterministic referee protocol, sealed mystery deck, and procedural oracles."
+
+[meta]
+data_files = [
+  "classes.json",
+  "combat.json",
+  "exploration.json",
+  "spells_l1_l3.json",
+  "monsters_l1_l4.json",
+  "dungeon_gen.json",
+  "oracles.json",
+]
+
+[[rules]]
+id = "R-001"
+domain = "character"
+title = "Ability Scores and Modifiers"
+summary = "Roll six scores 3d6 in order (STR, INT, WIS, CON, DEX, CHA); apply prime requisite XP adjustments, CON HP per die, DEX missile modifiers, INT bonus languages, and CHA hireling caps."
+
+[[rules]]
+id = "R-002"
+domain = "character"
+title = "Core Classes and Demihumans"
+summary = "Human Cleric, Fighting-Man, Magic-User; Dwarf (Fighting-Man capped at L6, enhanced saves); Elf (switches between Fighting-Man and Magic-User per expedition via xp_target_class); Halfling (Fighting-Man capped at L4, +2 missile bonus)."
+
+[[rules]]
+id = "R-003"
+domain = "character"
+title = "Level 1 Hit Points"
+summary = "Roll starting Hit Dice with CON modifier (minimum 1 HP per die); Fighting-Men start with 1d6+1 HP plus CON."
+
+[[rules]]
+id = "R-004"
+domain = "character"
+title = "Level Advancement Preserves Damage"
+summary = "Increase max HP by the newly rolled Hit Die (plus CON, minimum 1) and retain existing damage rather than resetting wounds to zero."
+
+[[rules]]
+id = "R-005"
+domain = "character"
+title = "Cleric L7 Spell Progression Fix"
+summary = "Level 7 Clerics receive 2 first-level and 2 second-level spell slots (fixing the historic level-7 vs level-8 anomaly)."
+
+[[rules]]
+id = "R-006"
+domain = "character"
+title = "Starting Gold and Starter Troupe"
+summary = "Starting coin is 3d6 x 10 gp; Layer 1 permits up to two starter retainers without up-front recruitment fees to support survivable solo troupe play."
+
+[[rules]]
+id = "R-007"
+domain = "character"
+title = "Retainer Loyalty, Promotion, and Heirship"
+summary = "Hireling reactions use 2d6 adjusted by CHA; loyalty remains engine-hidden; fallen PCs may promote an eligible retainer or transfer remaining estate to an heir after a 10% tax."
+
+[[rules]]
+id = "R-008"
+domain = "equipment"
+title = "Coin Weight Encumbrance and Containers"
+summary = "Track all gear and treasure in coin-weights (10 cn = 1 lb); speeds shift at 750/1000/1500/3000 cn; backpacks hold 300 cn and small sacks hold 50 cn."
+
+[[rules]]
+id = "R-009"
+domain = "combat"
+title = "Descending AC Attack Matrices"
+summary = "Compare d20 roll against class/level or resolved monster Hit Dice target number for AC 9 through 2; unresolved HD strings are rejected."
+
+[[rules]]
+id = "R-010"
+domain = "combat"
+title = "Weapon Class Tempo and Parry Package"
+summary = "Melee between weapon-wielding humanoids uses Weapon Class delta: heavier weapons strike first in Round 1, lighter weapons strike first in Round 2+ and gain 2x/3x attacks at 4+/8+ class gap; parrying trades attack for -2 to enemy hit and counter-strike risk."
+
+[[rules]]
+id = "R-011"
+domain = "combat"
+title = "Weapon vs Armor Modifiers and Prone Overrides"
+summary = "Apply weapon-vs-armor and missile range-vs-armor modifiers; natural 20 always hits when modified threshold exceeds 20; blocked cells ('N') cannot damage."
+
+[[rules]]
+id = "R-012"
+domain = "combat"
+title = "Fighting-Man Sweep Rule"
+summary = "Fighting-Men make 1 attack per level exclusively against foes flagged sweep_eligible (1 HD or less); monsters never sweep PCs."
+
+[[rules]]
+id = "R-013"
+domain = "combat"
+title = "Morale and Simultaneous Melee Exchange"
+summary = "Sides roll 1d6 initiative adjusted by Weapon Class priority; non-mindless foes check 2d6 morale on first casualty and at half strength."
+
+[[rules]]
+id = "R-014"
+domain = "combat"
+title = "Encounter Surprise and Reaction"
+summary = "Roll 1d6 surprise per side (1-2 surprised) and 2d6 reaction adjusted by speaker CHA before hostilities."
+
+[[rules]]
+id = "R-015"
+domain = "combat"
+title = "Turning Undead"
+summary = "Lawful Clerics roll 2d6 against the Undead Turning matrix; 'T' turns automatically and 'D' destroys immediately."
+
+[[rules]]
+id = "R-016"
+domain = "saves"
+title = "Five-Category Saving Throws"
+summary = "Resolve all five saving throw categories (poison/death, wands/paralysis, petrification, breath weapons, and spells) using enhanced Dwarf/Halfling baselines, Cleric progression, and best-of-two Elf saves."
+
+[[rules]]
+id = "R-017"
+domain = "saves"
+title = "Environmental Hazard Mapping"
+summary = "Every trap and dungeon hazard binds explicitly to a save category or evasion check rather than improvised d20 stat checks."
+
+[[rules]]
+id = "R-018"
+domain = "exploration"
+title = "10-Minute Turn Clock and Movement"
+summary = "One dungeon turn equals 10 minutes and two exploration moves (240/180/120/60 ft per turn depending on encumbrance band)."
+
+[[rules]]
+id = "R-019"
+domain = "exploration"
+title = "Torch and Lantern Illumination"
+summary = "Torches burn 6 turns (30 ft radius); lanterns burn 24 turns per oil flask; darkness imposes -4 attack and halts mapping."
+
+[[rules]]
+id = "R-020"
+domain = "exploration"
+title = "Rest Debt and Pursuit Exhaustion"
+summary = "Parties accrue 1 rest debt per non-rest turn (limit 5 before penalties) and +2 debt after fleeing or pursuit."
+
+[[rules]]
+id = "R-021"
+domain = "exploration"
+title = "Wandering Encounters and Noise"
+summary = "Check d6=6 at the end of every turn for wandering monsters, plus an immediate extra check whenever loud noise is generated."
+
+[[rules]]
+id = "R-022"
+domain = "exploration"
+title = "Doors, Secret Doors, and Listening"
+summary = "Stuck doors force open on 1-2/6; listening at doors succeeds on 1-2/6 (Elves/Dwarves/Halflings) or 1/6 (Humans); searching finds secret doors on 1-2/6."
+
+[[rules]]
+id = "R-023"
+domain = "exploration"
+title = "Natural Healing Rate"
+summary = "Characters recover 1 HP per full day of uninterrupted rest after the first full day; 0 HP is fatal."
+
+[[rules]]
+id = "R-024"
+domain = "magic"
+title = "Level 1-3 Vancian Spell Engine"
+summary = "Supports 43 canonical L1-3 spell entries with periodic Charm Person saving-throw checks and illusion-bounded Phantasmal Forces."
+
+[[rules]]
+id = "R-025"
+domain = "monsters"
+title = "Tier 1-4 Monster Roster and Weapon Loadouts"
+summary = "Includes 34 core dungeon foes, 12 original subterranean beasts, and classed NPC patrols with engine-rolled weapon and armor loadouts."
+
+[[rules]]
+id = "R-026"
+domain = "monsters"
+title = "Dungeon Encounter Group Scaling"
+summary = "Dungeon encounters scale group size strictly by dungeon depth and tier budget rather than spawning surface warband counts."
+
+[[rules]]
+id = "R-027"
+domain = "dungeon"
+title = "Orthogonal Procedural Dungeon Graph"
+summary = "Start on Depth 1 in an entrance chamber; generate corridors, 90-degree turns, doors, chambers, stairs, traps, caves, and pools on d12/d20 rolls."
+
+[[rules]]
+id = "R-028"
+domain = "treasure"
+title = "Dungeon Treasure and Return-to-Surface XP"
+summary = "Determine chamber treasure by dungeon depth; coin XP counts only when safely returned from the dungeon."
+
+[[rules]]
+id = "R-029"
+domain = "dungeon"
+title = "Sealed-Envelope Commitment Deck"
+summary = "Author-separated mystery cards hashed with per-card salts at session start; reveals occur strictly when contents roll 18 or trap roll 20."
+
+[[rules]]
+id = "R-030"
+domain = "oracle"
+title = "Likelihood-Committed Yes/No Oracle"
+summary = "Require pre-declared likelihood tier, reason, beneficiary, and stable fact_key; refuse duplicate queries for previously settled facts."
+
+[[rules]]
+id = "R-031"
+domain = "oracle"
+title = "Complication and Prompt Sparks"
+summary = "Engine-rolled complication qualifiers and two-word open-question seeds accompany 'But...' outcomes."
+
+[[rules]]
+id = "R-032"
+domain = "audit"
+title = "Session Ledger Bias and Drift Audit"
+summary = "audit_session verifies hash continuity, checks oracle likelihood skew, flags repeated fact queries, and validates turn/HP invariants."
+
+[[rules]]
+id = "R-033"
+domain = "protocol"
+title = "Player-View Information Filtering"
+summary = "Expose only discovered rooms, visible conditions, and revealed cards in player_view(); conceal enemy exact HP, retainer loyalty, and sealed envelopes."
+
+[[rules]]
+id = "R-034"
+domain = "rng"
+title = "Domain-Isolated SHA-256 PRNG Streams"
+summary = "Derive independent deterministic streams (combat, dungeon, oracle, treasure, world) from a master seed."
+
+[[rules]]
+id = "R-035"
+domain = "ledger"
+title = "Idempotent Append-Only Event Ledger"
+summary = "Record every resolved command in a SHA-256 hash-chained JSONL log with deduplication by command_id."
+
+[[rules]]
+id = "R-036"
+domain = "combat"
+title = "Evasion and Pursuit"
+summary = "Compare movement speeds, party-size evasion brackets, and dropped rations/coins (1-3 on d6 distraction) to break off combat."
+
+[[rules]]
+id = "R-037"
+domain = "combat"
+title = "Paralysis, Poison, and Energy Drain"
+summary = "Standardized mechanical conditions: Elf immunity to Ghoul paralysis, 2d4-turn paralysis duration, poison save-or-die triggers, and undead energy drain."
+
+[[rules]]
+id = "R-038"
+domain = "exploration"
+title = "Darkvision vs Torchlight Surprise"
+summary = "Lit parties suffer no darkness penalties inside 30 ft but forfeit surprise against dark-dwelling creatures unless muffled."
+
+[[rules]]
+id = "R-039"
+domain = "equipment"
+title = "Emergency Pack Drop"
+summary = "Characters may drop backpack or heavy sacks free of action cost to enter the light movement bracket while retaining worn armor and weapons."
+
+[[rules]]
+id = "R-040"
+domain = "protocol"
+title = "Strict No-LLM-Numbers Boundary"
+summary = "AI Referees translate intent to commands and narrate outcomes; all arithmetic, state, and randomness remain solely inside the Python core."

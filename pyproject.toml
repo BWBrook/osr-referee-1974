@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osr-referee-1974"
+version = "0.1.0"
+description = "AI-Referee-native 1974 0e OSR dungeon engine, procedural oracle suite, and deterministic rules core"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Barry W. Brook" }]
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["osr_referee*"]

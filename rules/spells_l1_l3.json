@@ -1,0 +1,462 @@
+{
+  "version": "0.1.0",
+  "spell_lists": {
+    "magic_user": {
+      "1": [
+        "charm_person",
+        "detect_magic",
+        "hold_portal",
+        "light",
+        "protection_from_evil",
+        "read_languages",
+        "read_magic",
+        "sleep"
+      ],
+      "2": [
+        "continual_light",
+        "detect_evil",
+        "detect_invisible",
+        "esp",
+        "invisibility",
+        "knock",
+        "levitate",
+        "locate_object",
+        "phantasmal_forces",
+        "wizard_lock"
+      ],
+      "3": [
+        "clairaudience",
+        "clairvoyance",
+        "dispel_magic",
+        "fire_ball",
+        "fly",
+        "haste",
+        "hold_person",
+        "infravision",
+        "invisibility_10_radius",
+        "lightning_bolt",
+        "protection_from_evil_10_radius",
+        "protection_from_normal_missiles",
+        "slow",
+        "water_breathing"
+      ]
+    },
+    "cleric": {
+      "1": [
+        "cure_light_wounds",
+        "detect_evil_cleric",
+        "detect_magic",
+        "light_cleric",
+        "protection_from_evil_cleric",
+        "purify_food_and_water"
+      ],
+      "2": [
+        "bless",
+        "find_traps",
+        "hold_person",
+        "speak_with_animals"
+      ],
+      "3": [
+        "continual_light_cleric",
+        "cure_disease",
+        "locate_object",
+        "remove_curse"
+      ]
+    }
+  },
+  "spells": {
+    "charm_person": {
+      "name": "Charm Person",
+      "classes": {"magic_user": 1},
+      "range_ft": 120,
+      "duration": {"kind": "charm_periodic", "interval_days_by_int": {"low": 30, "avg": 7, "high": 1}},
+      "save": "staves_spells",
+      "reversible": false,
+      "summary": "Affects humanoids up to man-size on a failed spell save; charmed targets regard the caster as a trusted ally and receive periodic renewal saves based on intelligence, never obeying directly suicidal orders."
+    },
+    "detect_magic": {
+      "name": "Detect Magic",
+      "classes": {"magic_user": 1, "cleric": 1},
+      "range_ft": 60,
+      "duration": {"kind": "turns", "turns": 2},
+      "save": null,
+      "reversible": false,
+      "summary": "Reveals active enchantments and charmed items or wards within sight."
+    },
+    "hold_portal": {
+      "name": "Hold Portal",
+      "classes": {"magic_user": 1},
+      "range_ft": 10,
+      "duration": {"kind": "dice_turns", "dice": "2d6"},
+      "save": null,
+      "reversible": false,
+      "summary": "Seals a closed door or gate shut for 2d6 turns; powerful foes can still break through."
+    },
+    "light": {
+      "name": "Light (Arcane)",
+      "classes": {"magic_user": 1},
+      "range_ft": 120,
+      "duration": {"kind": "formula_turns", "base": 6, "per_level": 1},
+      "save": null,
+      "reversible": false,
+      "summary": "Illuminates a 30 ft radius sphere (60 ft diameter) around a target point or item."
+    },
+    "protection_from_evil": {
+      "name": "Protection from Evil (Arcane)",
+      "classes": {"magic_user": 1},
+      "range_ft": 0,
+      "duration": {"kind": "turns", "turns": 6},
+      "save": null,
+      "reversible": false,
+      "summary": "Wards the caster against enchanted or opposing creatures (+1 saves, -1 enemy hits)."
+    },
+    "read_languages": {
+      "name": "Read Languages",
+      "classes": {"magic_user": 1},
+      "range_ft": 0,
+      "duration": {"kind": "turns", "turns": 2},
+      "save": null,
+      "reversible": false,
+      "summary": "Deciphers unfamiliar mundane scripts, inscriptions, and maps."
+    },
+    "read_magic": {
+      "name": "Read Magic",
+      "classes": {"magic_user": 1},
+      "range_ft": 0,
+      "duration": {"kind": "turns", "turns": 2},
+      "save": null,
+      "reversible": false,
+      "summary": "Deciphers magical scrolls, runes, and spellbooks."
+    },
+    "sleep": {
+      "name": "Sleep",
+      "classes": {"magic_user": 1},
+      "range_ft": 240,
+      "duration": {"kind": "turns", "turns": 6},
+      "save": null,
+      "reversible": false,
+      "summary": "Puts creatures up to 4+1 HD into deep slumber with no save (2d8 1-HD, 2d6 2-HD, 1d6 3-HD, 1 4-HD)."
+    },
+    "continual_light": {
+      "name": "Continual Light (Arcane)",
+      "classes": {"magic_user": 2},
+      "range_ft": 120,
+      "duration": {"kind": "permanent"},
+      "save": null,
+      "reversible": false,
+      "summary": "Creates a permanent 30 ft radius torch-bright glow on an object or point."
+    },
+    "detect_evil": {
+      "name": "Detect Evil (Arcane)",
+      "classes": {"magic_user": 2},
+      "range_ft": 60,
+      "duration": {"kind": "turns", "turns": 2},
+      "save": null,
+      "reversible": false,
+      "summary": "Senses hostile intent, poison traps, and chaotic creatures within 60 ft."
+    },
+    "detect_invisible": {
+      "name": "Detect Invisible",
+      "classes": {"magic_user": 2},
+      "range_ft": 0,
+      "formula_range_ft": {"per_level": 10},
+      "duration": {"kind": "turns", "turns": 6},
+      "save": null,
+      "reversible": false,
+      "summary": "Reveals unseen foes and objects up to 10 ft per caster level."
+    },
+    "esp": {
+      "name": "ESP",
+      "classes": {"magic_user": 2},
+      "range_ft": 60,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": false,
+      "summary": "Detects surface thoughts through thin stone or doors at 60 ft."
+    },
+    "invisibility": {
+      "name": "Invisibility",
+      "classes": {"magic_user": 2},
+      "range_ft": 240,
+      "duration": {"kind": "until_attack"},
+      "save": null,
+      "reversible": false,
+      "summary": "Conceals one creature and its carried gear until it makes an attack or casts an offensive spell."
+    },
+    "knock": {
+      "name": "Knock",
+      "classes": {"magic_user": 2},
+      "range_ft": 60,
+      "duration": {"kind": "instant"},
+      "save": null,
+      "reversible": false,
+      "summary": "Unlocks barred, stuck, held, or arcane-locked doors."
+    },
+    "levitate": {
+      "name": "Levitate",
+      "classes": {"magic_user": 2},
+      "range_ft": 0,
+      "duration": {"kind": "formula_turns", "base": 6, "per_level": 1},
+      "save": null,
+      "reversible": false,
+      "summary": "Raises or lowers the caster vertically up to 20 ft per level (up to 60 ft per turn)."
+    },
+    "locate_object": {
+      "name": "Locate Object",
+      "classes": {"magic_user": 2, "cleric": 3},
+      "range_ft": 60,
+      "formula_range_by_class": {"magic_user": [60, 10], "cleric": [90, 10]},
+      "duration": {"kind": "instant"},
+      "save": null,
+      "reversible": false,
+      "summary": "Points toward a known or well-described mundane item within sensor range."
+    },
+    "phantasmal_forces": {
+      "name": "Phantasmal Forces",
+      "classes": {"magic_user": 2},
+      "range_ft": 240,
+      "duration": {"kind": "concentration"},
+      "save": "staves_spells",
+      "reversible": false,
+      "summary": "Projects a vivid visual illusion within 20x20 ft while concentrating; illusory attacks end if viewers succeed on a spell save or inspect closely, and illusions never leave permanent matter."
+    },
+    "wizard_lock": {
+      "name": "Wizard Lock",
+      "classes": {"magic_user": 2},
+      "range_ft": 10,
+      "duration": {"kind": "permanent"},
+      "save": null,
+      "reversible": false,
+      "summary": "Magically seals a door; bypassed only by Knock, Dispel Magic, or a caster three levels higher."
+    },
+    "clairaudience": {
+      "name": "Clairaudience",
+      "classes": {"magic_user": 3},
+      "range_ft": 60,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": false,
+      "summary": "Hears sound originating from a known spot within 60 ft."
+    },
+    "clairvoyance": {
+      "name": "Clairvoyance",
+      "classes": {"magic_user": 3},
+      "range_ft": 60,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": false,
+      "summary": "Sees into an illuminated known chamber or area within 60 ft."
+    },
+    "dispel_magic": {
+      "name": "Dispel Magic",
+      "classes": {"magic_user": 3},
+      "range_ft": 120,
+      "duration": {"kind": "instant"},
+      "save": null,
+      "reversible": false,
+      "summary": "Cancels active spell effects in a 30x30 ft zone, weighted by caster level ratio."
+    },
+    "fire_ball": {
+      "name": "Fire Ball",
+      "classes": {"magic_user": 3},
+      "range_ft": 240,
+      "duration": {"kind": "instant"},
+      "damage_per_level": "1d6",
+      "save": "staves_spells",
+      "reversible": false,
+      "summary": "Detonates in a 20 ft radius blast dealing 1d6 fire damage per caster level (save halves)."
+    },
+    "fly": {
+      "name": "Fly",
+      "classes": {"magic_user": 3},
+      "range_ft": 0,
+      "duration": {"kind": "level_plus_d6_turns"},
+      "save": null,
+      "reversible": false,
+      "summary": "Grants aerial flight at 120 ft base movement rate per move."
+    },
+    "haste": {
+      "name": "Haste",
+      "classes": {"magic_user": 3},
+      "range_ft": 240,
+      "duration": {"kind": "turns", "turns": 3},
+      "save": null,
+      "reversible": false,
+      "summary": "Doubles movement rate and physical attack rate for affected allies in a 30 ft radius."
+    },
+    "hold_person": {
+      "name": "Hold Person",
+      "classes": {"magic_user": 3, "cleric": 2},
+      "range_by_class": {"magic_user": 120, "cleric": 180},
+      "duration_by_class": {"magic_user": "6+level", "cleric": "9"},
+      "save": "staves_spells",
+      "reversible": false,
+      "summary": "Paralyzes up to 1d4 humanoid targets (at -2 save if targeting only one)."
+    },
+    "infravision": {
+      "name": "Infravision",
+      "classes": {"magic_user": 3},
+      "range_ft": 0,
+      "vision_ft": 40,
+      "duration": {"kind": "days", "days": 1},
+      "save": null,
+      "reversible": false,
+      "summary": "Grants thermal dark-sight up to 40 ft for one day."
+    },
+    "invisibility_10_radius": {
+      "name": "Invisibility, 10 ft Radius",
+      "classes": {"magic_user": 3},
+      "range_ft": 10,
+      "duration": {"kind": "until_attack"},
+      "save": null,
+      "reversible": false,
+      "summary": "Conceals all allies staying within 10 ft of the target until any member attacks."
+    },
+    "lightning_bolt": {
+      "name": "Lightning Bolt",
+      "classes": {"magic_user": 3},
+      "range_ft": 180,
+      "duration": {"kind": "instant"},
+      "damage_per_level": "1d6",
+      "save": "staves_spells",
+      "reversible": false,
+      "summary": "Fires a 60 ft electrical bolt dealing 1d6 damage per caster level (rebounds off solid stone; save halves)."
+    },
+    "protection_from_evil_10_radius": {
+      "name": "Protection from Evil, 10 ft Radius",
+      "classes": {"magic_user": 3},
+      "range_ft": 10,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": false,
+      "summary": "Extends a protective ward 10 ft around the caster (+1 saves, -1 enemy attacks)."
+    },
+    "protection_from_normal_missiles": {
+      "name": "Protection from Normal Missiles",
+      "classes": {"magic_user": 3},
+      "range_ft": 30,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": false,
+      "summary": "Renders the recipient immune to mundane non-magical arrows and bolts."
+    },
+    "slow": {
+      "name": "Slow",
+      "classes": {"magic_user": 3},
+      "range_ft": 240,
+      "duration": {"kind": "turns", "turns": 3},
+      "save": "staves_spells",
+      "reversible": false,
+      "summary": "Halves movement and attack rate of affected foes."
+    },
+    "water_breathing": {
+      "name": "Water Breathing",
+      "classes": {"magic_user": 3},
+      "range_ft": 30,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": false,
+      "summary": "Allows normal respiration underwater for 12 turns."
+    },
+    "cure_light_wounds": {
+      "name": "Cure Light Wounds",
+      "classes": {"cleric": 1},
+      "range_ft": 0,
+      "duration": {"kind": "instant"},
+      "heal_dice": "1d6+1",
+      "save": null,
+      "reversible": true,
+      "summary": "Restores 1d6+1 HP to a touched ally (reversed: Cause Light Wounds deals 1d6+1 damage on hit)."
+    },
+    "detect_evil_cleric": {
+      "name": "Detect Evil (Clerical)",
+      "classes": {"cleric": 1},
+      "range_ft": 120,
+      "duration": {"kind": "turns", "turns": 6},
+      "save": null,
+      "reversible": true,
+      "summary": "Senses hostile alignment and cursed objects up to 120 ft (reversed: Detect Good)."
+    },
+    "light_cleric": {
+      "name": "Light (Clerical)",
+      "classes": {"cleric": 1},
+      "range_ft": 120,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": true,
+      "summary": "Illuminates a 30 ft radius area for 12 turns (reversed: Darkness blocks sight)."
+    },
+    "protection_from_evil_cleric": {
+      "name": "Protection from Evil (Clerical)",
+      "classes": {"cleric": 1},
+      "range_ft": 0,
+      "duration": {"kind": "turns", "turns": 12},
+      "save": null,
+      "reversible": true,
+      "summary": "Wards the cleric with +1 saves and -1 enemy attack rolls (reversed: Protection from Good)."
+    },
+    "purify_food_and_water": {
+      "name": "Purify Food & Water",
+      "classes": {"cleric": 1},
+      "range_ft": 10,
+      "duration": {"kind": "instant"},
+      "save": null,
+      "reversible": true,
+      "summary": "Cleanses spoiled or poisoned rations and water for up to a dozen people (reversed: Putrefy)."
+    },
+    "bless": {
+      "name": "Bless",
+      "classes": {"cleric": 2},
+      "range_ft": 60,
+      "duration": {"kind": "turns", "turns": 6},
+      "save": null,
+      "reversible": true,
+      "summary": "Grants +1 morale and +1 attack rolls to unengaged allies in combat (reversed: Bane)."
+    },
+    "find_traps": {
+      "name": "Find Traps",
+      "classes": {"cleric": 2},
+      "range_ft": 30,
+      "duration": {"kind": "turns", "turns": 2},
+      "save": null,
+      "reversible": false,
+      "summary": "Highlights mechanical and magical triggers within 30 ft."
+    },
+    "speak_with_animals": {
+      "name": "Speak with Animals",
+      "classes": {"cleric": 2},
+      "range_ft": 30,
+      "duration": {"kind": "turns", "turns": 6},
+      "save": null,
+      "reversible": false,
+      "summary": "Enables two-way speech with beasts, potentially turning neutral creatures friendly."
+    },
+    "continual_light_cleric": {
+      "name": "Continual Light (Clerical)",
+      "classes": {"cleric": 3},
+      "range_ft": 120,
+      "duration": {"kind": "permanent"},
+      "save": null,
+      "reversible": true,
+      "summary": "Creates permanent torch-level radiance (reversed: Continual Darkness)."
+    },
+    "cure_disease": {
+      "name": "Cure Disease",
+      "classes": {"cleric": 3},
+      "range_ft": 0,
+      "duration": {"kind": "instant"},
+      "save": null,
+      "reversible": true,
+      "summary": "Eliminates natural or monster-borne contagion in a touched patient (reversed: Cause Disease)."
+    },
+    "remove_curse": {
+      "name": "Remove Curse",
+      "classes": {"cleric": 3},
+      "range_ft": 0,
+      "duration": {"kind": "instant"},
+      "save": null,
+      "reversible": false,
+      "summary": "Lifts one magical affliction or cursed bond from a person or item."
+    }
+  }
+}

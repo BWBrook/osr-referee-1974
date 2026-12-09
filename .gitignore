@@ -19,6 +19,11 @@ rollout-*.jsonl
 # Environments and caches
 .venv/
 __pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
 renv/library/
 renv/staging/
 .Rhistory
