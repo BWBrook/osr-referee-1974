@@ -6,7 +6,11 @@ authors:
     given-names: Barry W.
     orcid: "https://orcid.org/0000-0002-2491-1517"
     affiliation: University of Tasmania
-license: MIT
+version: "0.1.0"
+date-released: "2026-12-10"
+license:
+  - MIT
+  - CC-BY-SA-4.0
 repository-code: "https://github.com/BWBrook/osr-referee-1974"
 keywords:
   - osr

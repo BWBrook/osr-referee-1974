@@ -23,8 +23,39 @@ BANNED_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("product_blackmoor_greyhawk", re.compile(r"\b(?:Blackmoor|Greyhawk|3LBBs?)\b", re.IGNORECASE)),
     ("author_names", re.compile(r"\b(?:Gygax|Arneson|TheBasicExpert|Matt\s+Finch)\b", re.IGNORECASE)),
     ("tolkien_terms", re.compile(r"\b(?:Hobbits?|Balrogs?|Ents?|Nazgul|Mithril)\b", re.IGNORECASE)),
-    ("local_home_path", re.compile(r"(?:/home/[A-Za-z0-9_.-]+|/mnt/[a-z]/|C:\\\\Users\\\\)", re.IGNORECASE)),
+    ("non_srd_creatures", re.compile(r"\bThouls?\b", re.IGNORECASE)),
+    (
+        "local_home_path",
+        re.compile(
+            r"(?:/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|/mnt/[a-z]/|C:\\{1,2}Users\\{1,2}|\\\\?wsl\.localhost|~[A-Za-z][A-Za-z0-9_.-]*/)",
+            re.IGNORECASE,
+        ),
+    ),
 ]
+
+ALLOWED_CLASS_IDS = {"fighting_man", "cleric", "magic_user", "dwarf", "elf", "halfling"}
+
+ALLOWED_CLASSIC_MONSTER_IDS = {
+    "kobold", "goblin", "skeleton", "orc", "giant_rat", "centipede", "bandit", "giant_spider",
+    "hobgoblin", "zombie", "giant_lizard", "gnoll", "ghoul", "berserker",
+    "wight", "giant_hog", "giant_ant", "ochre_jelly", "giant_snake", "giant_weasel",
+    "wraith", "ogre", "giant_beetle", "giant_scorpion", "lycanthrope", "gargoyle", "white_ape",
+    "npc_warrior", "npc_conjurer", "npc_theurgist", "npc_hero", "npc_thaumaturgist",
+    "npc_swashbuckler", "npc_magician", "npc_evil_priest", "npc_myrmidon", "npc_enchanter",
+}
+
+ALLOWED_SPELL_IDS = {
+    "bless", "charm_person", "clairaudience", "clairvoyance", "continual_light",
+    "continual_light_cleric", "cure_disease", "cure_light_wounds", "detect_evil",
+    "detect_evil_cleric", "detect_invisible", "detect_magic", "dispel_magic", "esp",
+    "find_traps", "fire_ball", "fly", "haste", "hold_person", "hold_portal",
+    "infravision", "invisibility", "invisibility_10_radius", "knock", "levitate",
+    "light", "light_cleric", "lightning_bolt", "locate_object", "phantasmal_forces",
+    "protection_from_evil", "protection_from_evil_10_radius", "protection_from_evil_cleric",
+    "protection_from_normal_missiles", "purify_food_and_water", "read_languages",
+    "read_magic", "remove_curse", "sleep", "slow", "speak_with_animals",
+    "water_breathing", "wizard_lock",
+}
 
 
 def iter_repo_files(root: Path) -> list[Path]:
@@ -112,6 +143,39 @@ def check_ngram_overlap(root: Path, compare_dir: Path, n: int = 8) -> list[str]:
     return errors
 
 
+def check_vocabulary_allowlist(root: Path) -> list[str]:
+    """Verify class, monster, and spell identifiers stay inside curated allow-lists."""
+    errors: list[str] = []
+
+    classes_path = root / "rules" / "classes.json"
+    if classes_path.exists():
+        cdata = json.loads(classes_path.read_text(encoding="utf-8"))
+        for cid, cspec in cdata.get("classes", {}).items():
+            if cid not in ALLOWED_CLASS_IDS:
+                errors.append(f"rules/classes.json: disallowed class id {cid!r}")
+            for row in cspec.get("progression", []):
+                if "title" in row:
+                    errors.append(f"rules/classes.json: disallowed historical title on {cid} L{row.get('level')}")
+
+    monsters_path = root / "rules" / "monsters_l1_l4.json"
+    if monsters_path.exists():
+        mdata = json.loads(monsters_path.read_text(encoding="utf-8"))
+        for mid, mspec in mdata.get("monsters", {}).items():
+            if mspec.get("origin") == "authored_fauna":
+                continue
+            if mid not in ALLOWED_CLASSIC_MONSTER_IDS:
+                errors.append(f"rules/monsters_l1_l4.json: monster {mid!r} not in allow-list")
+
+    spells_path = root / "rules" / "spells_l1_l3.json"
+    if spells_path.exists():
+        sdata = json.loads(spells_path.read_text(encoding="utf-8"))
+        for sid in sdata.get("spells", {}):
+            if sid not in ALLOWED_SPELL_IDS:
+                errors.append(f"rules/spells_l1_l3.json: spell {sid!r} not in allow-list")
+
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check repo hygiene and prose originality.")
     parser.add_argument("--compare-dir", type=Path, default=None, help="Optional reference corpus directory for 8-gram overlap checking.")
@@ -119,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     errors = check_banned_terms(ROOT)
+    errors.extend(check_vocabulary_allowlist(ROOT))
     if args.compare_dir is not None:
         errors.extend(check_ngram_overlap(ROOT, args.compare_dir.resolve(), n=args.ngram))
 
@@ -128,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     checked = len(iter_repo_files(ROOT))
-    msg = f"HYGIENE PASS: {checked} files checked, 0 banned terms/paths"
+    msg = f"HYGIENE PASS: {checked} files checked, 0 banned terms/paths, vocabulary allow-list ok"
     if args.compare_dir is not None:
         msg += f", 0 {args.ngram}-gram overlaps vs {args.compare_dir.name}"
     print(msg)

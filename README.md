@@ -1,6 +1,6 @@
 # osr-referee-1974
 
-> **Status:** Active open development. Layer 1 Playable Dungeon Core (`v0.1.0`) is complete and verified; live solo AI playtest logs and the user guiding pamphlet follow in the next tranche.
+> **Status:** Work in progress (`v0.1.0`). Low-level deterministic primitives and numeric lookup tables are verified; the session layer, bidirectional dungeon graph, unified combat state machine, and spell engine are undergoing Tranche 2 rework following independent cross-lab audits before live solo playtesting.
 
 An **AI-Referee-native 1974 0e OSR dungeon engine**, structured rules core, hash-committed sealed-envelope deck, and deterministic procedural oracle suite written in **zero-dependency Python 3.11+**.
 
@@ -9,10 +9,10 @@ Rather than asking an LLM to remember or invent tabletop arithmetic, `osr-refere
 ## Architecture Highlights
 
 - **Strict rule registry (`R-001`–`R-040`)** in [`rules/ruleset.toml`](rules/ruleset.toml) backed by seven self-contained JSON tables under `rules/`.
-- **Weapon Class tempo + Weapon-vs-Armor package:** Melee resolution computes Weapon Class speed/reach priority (first strike, 2x/3x flurries, parry stance) alongside armor modifiers and natural-20 hit floors.
-- **Deterministic domain-isolated PRNG (`RngBank`):** Independent SHA-256 counter streams for `combat`, `dungeon`, `oracle`, `treasure`, and `world` ensure bit-exact replay regardless of unrelated queries.
-- **Hash-chained idempotent `Ledger`:** Every command logs a SHA-256 linked event; `audit_session()` verifies chain integrity, turn monotonicity, and oracle bias skew.
-- **Sealed mystery deck (`SealedDeck`) & Pre-committed Oracle:** Mystery cards are SHA-256 salted/hashed upfront and unlocked only by engine dungeon triggers (`contents == 18` or `trap == 20`). Oracle queries enforce pre-declared likelihoods, rationale, beneficiary, and duplicate `fact_key` blocking.
+- **Weapon Class tempo + Weapon-vs-Armor tables:** Melee helpers and data tables encode Weapon Class speed/reach priority alongside armor modifiers and natural-20 hit floors (full symmetric exchange and parry resolution are part of the active Tranche 2 rework).
+- **Deterministic domain-isolated PRNG (`RngBank`):** Independent SHA-256 counter streams for `combat`, `dungeon`, `oracle`, `treasure`, and `world` isolate domain randomness.
+- **Hash-chained idempotent `Ledger`:** Commands log SHA-256 linked events; `audit_session()` verifies chain integrity, turn monotonicity, and oracle bias skew.
+- **Sealed mystery deck (`SealedDeck`) & Pre-committed Oracle:** Mystery cards use salted SHA-256 commitments gated on `contents == 18` or `trap == 20`; Oracle queries enforce pre-declared likelihoods, rationale, beneficiary, and duplicate `fact_key` blocking.
 - **Pure standard library:** Zero PyPI runtime dependencies.
 
 ## Quickstart
