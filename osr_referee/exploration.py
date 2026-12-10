@@ -72,6 +72,7 @@ class TurnState:
         loud_noise: bool = False,
         pursuit_exhaustion: bool = False,
         auto_relight: bool = True,
+        wandering_enabled: bool = True,
     ) -> dict[str, Any]:
         wandering_target = int(ruleset.exploration["checks"]["wandering_d6_target"])
         rolls: list[int] = []
@@ -106,16 +107,17 @@ class TurnState:
             else:
                 self.rest_debt += 1
 
-            r = rng.randint(1, 6)
-            rolls.append(r)
-            self.wandering_checks_total += 1
-            if r >= wandering_target:
-                triggered = True
+            if wandering_enabled:
+                r = rng.randint(1, 6)
+                rolls.append(r)
+                self.wandering_checks_total += 1
+                if r >= wandering_target:
+                    triggered = True
 
         if pursuit_exhaustion:
             self.rest_debt += int(ruleset.exploration["rest_rules"]["pursuit_rest_debt"])
 
-        if loud_noise and ruleset.exploration["checks"]["loud_noise_triggers_extra_check"]:
+        if wandering_enabled and loud_noise and ruleset.exploration["checks"]["loud_noise_triggers_extra_check"]:
             extra = rng.randint(1, 6)
             rolls.append(extra)
             self.wandering_checks_total += 1

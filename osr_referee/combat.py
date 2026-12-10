@@ -35,6 +35,7 @@ class MonsterInstance:
     xp_value: int
     observable_clue: str
     weapon_id: str | None = None
+    move_in: int = 6
     sweep_eligible: bool = False
     undead: bool = False
     special: list[str] = field(default_factory=list)
@@ -69,6 +70,7 @@ class Encounter:
     turn_lockout_until_turn: int | None = None
     slain_xp: int = 0
     darkness: bool = False
+    satiated: bool = False
     active: bool = True
 
     def living_monsters(self) -> list[MonsterInstance]:
@@ -114,23 +116,36 @@ def spawn_encounter(
     count: int | None = None,
     speaker_cha: int = 10,
     party_has_light: bool = True,
+    custom_monsters: dict[str, dict[str, Any]] | None = None,
+    fixed_weapon: str | None = None,
+    fixed_hp: list[int] | None = None,
+    reaction_override: str | None = None,
+    distance_ft_override: int | None = None,
+    surprise_override: tuple[bool, bool] | None = None,
 ) -> Encounter:
-    tier = _pick_tier_for_depth(depth, rng, ruleset) if monster_id is None else int(ruleset.monster(monster_id)["tier"])
-    if monster_id is None:
-        pool = ruleset.monsters["tier_tables"][str(tier)]
-        monster_id = rng.choice(pool)
-    spec = ruleset.monster(monster_id)
+    if custom_monsters and monster_id and monster_id in custom_monsters:
+        spec = custom_monsters[monster_id]
+        tier = int(spec["tier"])
+    else:
+        tier = _pick_tier_for_depth(depth, rng, ruleset) if monster_id is None else int(ruleset.monster(monster_id)["tier"])
+        if monster_id is None:
+            pool = ruleset.monsters["tier_tables"][str(tier)]
+            monster_id = rng.choice(pool)
+        spec = ruleset.monster(monster_id)
     if count is None:
         count = max(1, roll_dice(spec["dungeon_appearing"], rng, min_total=1)[0])
 
     instances: list[MonsterInstance] = []
     for i in range(count):
-        dice_cnt = max(1, round(spec["hd_dice"]))
-        die_sides = 3 if float(spec["hd_dice"]) < 1 else 6
-        hp_roll = rng.roll(die_sides, dice_cnt)[0] + int(spec["hd_pip"])
-        max_hp = max(int(spec["min_hp"]), hp_roll)
-        weapon = None
-        if spec.get("weapon_loadout"):
+        if fixed_hp is not None and i < len(fixed_hp):
+            max_hp = max(1, int(fixed_hp[i]))
+        else:
+            dice_cnt = max(1, round(spec["hd_dice"]))
+            die_sides = 3 if float(spec["hd_dice"]) < 1 else 6
+            hp_roll = rng.roll(die_sides, dice_cnt)[0] + int(spec["hd_pip"])
+            max_hp = max(int(spec["min_hp"]), hp_roll)
+        weapon = fixed_weapon
+        if weapon is None and spec.get("weapon_loadout"):
             weapon = rng.weighted_choice([(w, float(prob)) for w, prob in spec["weapon_loadout"]])
         instances.append(
             MonsterInstance(
@@ -153,26 +168,38 @@ def spawn_encounter(
                 xp_value=int(spec["xp_value"]),
                 observable_clue=spec["observable_clue"],
                 weapon_id=weapon,
+                move_in=int(spec.get("move_in", 6)),
                 sweep_eligible=bool(spec["sweep_eligible"]),
                 undead=bool(spec.get("undead", False)),
                 special=list(spec.get("special", [])),
             )
         )
 
-    surprise_party = rng.randint(1, 6) <= 2
-    # Lit parties cannot surprise dark-adapted dungeon monsters (R-038)
-    surprise_monsters = False if party_has_light else (rng.randint(1, 6) <= 2)
-    distance_units = rng.randint(1, 3) if (surprise_party or surprise_monsters) else rng.roll(4, 2)[0]
+    if surprise_override is not None:
+        surprise_party, surprise_monsters = bool(surprise_override[0]), bool(surprise_override[1])
+    else:
+        surprise_party = rng.randint(1, 6) <= 2
+        # Lit parties cannot surprise dark-adapted dungeon monsters (R-038)
+        surprise_monsters = False if party_has_light else (rng.randint(1, 6) <= 2)
+
+    if distance_ft_override is not None:
+        distance_ft = int(distance_ft_override)
+    else:
+        distance_units = rng.randint(1, 3) if (surprise_party or surprise_monsters) else rng.roll(4, 2)[0]
+        distance_ft = distance_units * 10
 
     is_npc = spec.get("origin") == "core_classed_npc" or monster_id in ("bandit", "berserker")
     _, cha_mod = ruleset.charisma_stats(speaker_cha)
     rx_roll = max(2, min(12, rng.roll(6, 2)[0] + cha_mod))
-    rx_rows = ruleset.combat["npc_reaction_2d6"] if is_npc else ruleset.combat["monster_reaction_2d6"]
-    reaction = "uncertain"
-    for row in rx_rows:
-        if row["min"] <= rx_roll <= row["max"]:
-            reaction = row["outcome"]
-            break
+    if reaction_override is not None:
+        reaction = reaction_override
+    else:
+        rx_rows = ruleset.combat["npc_reaction_2d6"] if is_npc else ruleset.combat["monster_reaction_2d6"]
+        reaction = "uncertain"
+        for row in rx_rows:
+            if row["min"] <= rx_roll <= row["max"]:
+                reaction = row["outcome"]
+                break
 
     return Encounter(
         encounter_id=encounter_id,
@@ -185,7 +212,7 @@ def spawn_encounter(
         is_npc_group=is_npc,
         surprise_party=surprise_party,
         surprise_monsters=surprise_monsters,
-        distance_ft=distance_units * 10,
+        distance_ft=distance_ft,
         initial_count=count,
         leader_instance_id=instances[0].instance_id if instances else None,
     )
@@ -378,6 +405,33 @@ def _apply_monster_special_on_hit(
         target.conditions["diseased"] = True
         effects.append({"kind": "disease"})
 
+    if "rust_metal_touch" in monster.special:
+        non_metal = {"club", "staff"}
+        shield_strip = {
+            "plate_shield": "plate",
+            "chain_shield": "chain",
+            "leather_shield": "leather",
+            "shield_only": "no_armor",
+        }
+        if target.armor_type in shield_strip:
+            target.armor_type = shield_strip[target.armor_type]
+            effects.append({"kind": "rust_metal", "rusted": "shield", "new_armor_type": target.armor_type})
+        elif target.armor_type in ("plate", "chain"):
+            old_armor = target.armor_type
+            target.armor_type = "no_armor"
+            effects.append({"kind": "rust_metal", "rusted": old_armor, "new_armor_type": "no_armor"})
+        elif not target.weapon_broken and target.weapon_id not in non_metal:
+            target.weapon_broken = True
+            effects.append({"kind": "rust_metal", "rusted": target.weapon_id, "weapon_broken": True})
+        else:
+            melee_weapons = ruleset.combat["melee_weapons"]
+            spare = next((it for it in target.items if it in melee_weapons and it not in non_metal), None)
+            if spare is not None:
+                target.items.remove(spare)
+                effects.append({"kind": "rust_metal", "rusted": spare})
+            else:
+                effects.append({"kind": "rust_metal", "no_metal_remaining": True})
+
     return effects
 
 
@@ -415,8 +469,9 @@ def resolve_monster_melee_attack(
     dmg = 0
     specials: list[dict[str, Any]] = []
     if hit:
-        dmg = max(1, roll_dice(monster.damage, rng, min_total=1)[0])
-        target.apply_damage(dmg)
+        if str(monster.damage).strip() != "0":
+            dmg = max(1, roll_dice(monster.damage, rng, min_total=1)[0])
+            target.apply_damage(dmg)
         specials = _apply_monster_special_on_hit(monster, target, rng, ruleset, attack_idx)
 
     return {
@@ -627,7 +682,7 @@ def _attempt_dungeon_evasion(
         return {"escaped": False, "reason": "no_known_escape_route"}
 
     party_speed = party.party_feet_per_turn(ruleset)
-    mon_speed = min((int(ruleset.monster(m.monster_id)["move_in"]) * 20 for m in encounter.living_monsters()), default=120)
+    mon_speed = min((m.move_in * 20 for m in encounter.living_monsters()), default=120)
     roll = rng.randint(1, 6)
     evade_max = int(ruleset.exploration["checks"]["pursuit_distraction_d6_max" if distraction_drop else "pursuit_evade_d6_max"])
     if party_speed > mon_speed:
@@ -635,9 +690,21 @@ def _attempt_dungeon_evasion(
     escaped = roll <= evade_max
     if escaped:
         encounter.active = False
+        if encounter.living_monsters():
+            cur.lingering_encounter = encounter
         dungeon.enter_node(dungeon.nodes[escape_exit["target_id"]], deck=None)
         turn_state.depth = dungeon.current_node().depth
     return {"escaped": escaped, "roll": roll, "needed_max": evade_max, "escaped_to": dungeon.current_node_id if escaped else None}
+
+
+def _actor_has_exposed_metal(actor: Actor, ruleset: Ruleset) -> bool:
+    non_metal = {"club", "staff"}
+    if actor.armor_type in ("plate_shield", "plate", "chain_shield", "chain", "leather_shield", "shield_only"):
+        return True
+    if not actor.weapon_broken and actor.weapon_id not in non_metal:
+        return True
+    melee_weapons = ruleset.combat["melee_weapons"]
+    return any(it in melee_weapons and it not in non_metal for it in actor.items)
 
 
 def resolve_combat_round(
@@ -719,6 +786,37 @@ def resolve_combat_round(
             if act == "turn":
                 tres = resolve_turn_undead(actor, encounter, combat_rng, ruleset, current_turn=turn_state.campaign_turns_total)
                 pc_results.append({"actor_id": actor.actor_id, "action": "turn", **tres})
+                continue
+            if act == "use_item":
+                item_id = str(intent.get("item_id", "potion_healing"))
+                if item_id != "potion_healing":
+                    raise ValueError(f"Unsupported combat item: {item_id!r}")
+                if item_id in actor.items:
+                    actor.items.remove(item_id)
+                elif item_id in actor.magic_items:
+                    actor.magic_items.remove(item_id)
+                else:
+                    raise ValueError(f"Actor {actor.actor_id!r} lacks {item_id!r}")
+                amt = roll_dice("1d6+1", combat_rng)[0]
+                healed = actor.apply_heal(amt)
+                pc_results.append({"actor_id": actor.actor_id, "action": "use_item", "item_id": item_id, "roll": amt, "healed": healed, "hp": actor.hp})
+                continue
+            if act == "equip_weapon":
+                new_wep = str(intent["weapon_id"])
+                if new_wep not in actor.items:
+                    raise ValueError(f"Actor {actor.actor_id!r} does not carry {new_wep!r}")
+                if new_wep not in ruleset.combat["melee_weapons"]:
+                    raise ValueError(f"Unknown melee weapon: {new_wep!r}")
+                allowed_wep = ruleset.class_spec(actor.char_class)["allowed_weapons"]
+                if isinstance(allowed_wep, list) and new_wep not in allowed_wep:
+                    raise ValueError(f"{actor.char_class} cannot wield {new_wep}")
+                actor.items.remove(new_wep)
+                if not actor.weapon_broken and actor.weapon_id:
+                    actor.items.append(actor.weapon_id)
+                actor.weapon_id = new_wep
+                actor.weapon_broken = False
+                actor.weapon_silver = False
+                pc_results.append({"actor_id": actor.actor_id, "action": "equip_weapon", "weapon_id": new_wep})
                 continue
             if act == "spell":
                 if actor.actor_id in cast_interrupted or actor.actor_id in pc_took_damage:
@@ -868,6 +966,12 @@ def resolve_combat_round(
         if "regenerates_1hp_round" in mon.special and mon.hp < mon.max_hp:
             mon.hp += 1
 
+    if not any(_actor_has_exposed_metal(a, ruleset) for a in party.living_members()):
+        for mon in encounter.living_monsters():
+            if "satiates_without_metal" in mon.special:
+                mon.fled = True
+                encounter.satiated = True
+
     morale = _check_morale_table213(encounter, party, combat_rng, ruleset)
     if not encounter.living_monsters() or not party.living_members():
         encounter.active = False
@@ -880,6 +984,7 @@ def resolve_combat_round(
         "party_actions": pc_results,
         "monster_actions": mon_results,
         "morale_checks": morale,
+        "satiated": encounter.satiated,
         "encounter_active": encounter.active,
         "living_monsters": len(encounter.living_monsters()),
         "slain_xp_total": encounter.slain_xp,

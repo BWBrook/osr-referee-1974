@@ -108,6 +108,31 @@ class DungeonNode:
     pending_sealed_trigger: str | None = None
     sealed_card: dict[str, Any] | None = None
     visited: bool = False
+    label: str = ""
+    description_brief: str = ""
+    surface_exit: bool = False
+    search_clues: list[dict[str, Any]] = field(default_factory=list)
+    listen_clues: dict[str, dict[str, Any]] = field(default_factory=dict)
+    encounters: list[dict[str, Any]] = field(default_factory=list)
+    alternate_treasure_on_satiate: dict[str, Any] | None = None
+    special_event: dict[str, Any] | None = None
+    lingering_encounter: Any = None
+
+
+def _normalize_treasure(tr: dict[str, Any] | None) -> dict[str, Any] | None:
+    if tr is None:
+        return None
+    return {
+        "gp": int(tr.get("gp", 0)),
+        "ep": int(tr.get("ep", 0)),
+        "sp": int(tr.get("sp", 0)),
+        "cp": int(tr.get("cp", 0)),
+        "gems_count": int(tr.get("gems_count", 0)),
+        "gems_value_gp": int(tr.get("gems_value_gp", 0)),
+        "magic_items": list(tr.get("magic_items", [])),
+        "key_items": list(tr.get("key_items", [])),
+        "claimed": bool(tr.get("claimed", False)),
+    }
 
 
 class DungeonGraph:
@@ -119,6 +144,8 @@ class DungeonGraph:
         self.nodes: dict[str, DungeonNode] = {}
         self.coords: dict[tuple[int, int, int], str] = {}
         self.current_node_id: str = "N000"
+        self.surface_exit_node_ids: set[str] = {"N000"}
+        self.is_authored: bool = False
         self._next_num = 1
 
         ent_rng = rng_bank.derive_stream("map::entrance")
@@ -159,6 +186,92 @@ class DungeonGraph:
         )
         self.nodes["N000"] = entrance
         self.coords[(1, 0, 0)] = "N000"
+
+    @classmethod
+    def from_module(cls, module_spec: dict[str, Any]) -> "DungeonGraph":
+        """Construct a pre-mapped DungeonGraph from a validated authored module spec."""
+        graph = cls.__new__(cls)
+        graph.nodes = {}
+        graph.coords = {}
+        graph.current_node_id = str(module_spec["start_node_id"])
+        graph.surface_exit_node_ids = set()
+        graph.is_authored = True
+        graph._next_num = 1
+
+        for nid, raw in module_spec["nodes"].items():
+            exits = []
+            for ex in raw.get("exits", []):
+                exits.append(
+                    {
+                        "exit_id": str(ex["exit_id"]),
+                        "wall": str(ex.get("wall", "north")),
+                        "facing_deg": int(ex.get("facing_deg", 0)),
+                        "target_id": ex.get("target_id"),
+                        "distance_ft": int(ex["distance_ft"]) if ex.get("distance_ft") is not None else None,
+                        "is_door": bool(ex.get("is_door", False)),
+                        "door_state": str(ex.get("door_state", "open")),
+                        "is_secret": bool(ex.get("is_secret", False)),
+                        "secret_found": bool(ex.get("secret_found", not ex.get("is_secret", False))),
+                        "is_stairs": bool(ex.get("is_stairs", False)),
+                        "stairs_delta_depth": int(ex.get("stairs_delta_depth", 0)),
+                        "requires_key": ex.get("requires_key"),
+                        "unbashable": bool(ex.get("unbashable", False)),
+                        "blocked_reason": ex.get("blocked_reason"),
+                    }
+                )
+            clues = []
+            for cl in raw.get("search_clues", []):
+                c_copy = copy.deepcopy(cl)
+                c_copy.setdefault("found", False)
+                clues.append(c_copy)
+            waves = []
+            for wv in raw.get("encounters", []):
+                w_copy = copy.deepcopy(wv)
+                w_copy.setdefault("spawned", False)
+                waves.append(w_copy)
+            trap = copy.deepcopy(raw.get("trap"))
+            if trap is not None:
+                trap.setdefault("triggered", False)
+                trap.setdefault("disarmed", False)
+                trap.setdefault("trigger_on", "enter_room")
+            special_event = copy.deepcopy(raw.get("special_event"))
+            if special_event is not None:
+                special_event.setdefault("resolved", False)
+
+            node = DungeonNode(
+                node_id=str(nid),
+                depth=int(raw.get("depth", 1)),
+                kind=str(raw.get("kind", "chamber")),
+                x=int(raw.get("x", 0)),
+                y=int(raw.get("y", 0)),
+                facing_deg=int(raw.get("facing_deg", 0)),
+                width_ft=int(raw.get("width_ft", 30)),
+                height_ft=int(raw.get("height_ft", 30)),
+                shape=str(raw.get("shape", "square")),
+                distance_ft=int(raw.get("distance_ft", raw.get("height_ft", 30))),
+                exits=exits,
+                contents_kind=str(raw.get("contents_kind", "empty")),
+                trap=trap,
+                treasure=_normalize_treasure(raw.get("treasure")),
+                cave_or_pool=copy.deepcopy(raw.get("cave_or_pool")),
+                visited=(str(nid) == graph.current_node_id),
+                label=str(raw.get("label", nid)),
+                description_brief=str(raw.get("description_brief", "")),
+                surface_exit=bool(raw.get("surface_exit", False)),
+                search_clues=clues,
+                listen_clues=copy.deepcopy(raw.get("listen_clues", {})),
+                encounters=waves,
+                alternate_treasure_on_satiate=_normalize_treasure(raw.get("alternate_treasure_on_satiate")),
+                special_event=special_event,
+            )
+            graph.nodes[node.node_id] = node
+            graph.coords[(node.depth, node.x, node.y)] = node.node_id
+            if node.surface_exit:
+                graph.surface_exit_node_ids.add(node.node_id)
+
+        if not graph.surface_exit_node_ids:
+            graph.surface_exit_node_ids.add(graph.current_node_id)
+        return graph
 
     def current_node(self) -> DungeonNode:
         return self.nodes[self.current_node_id]
@@ -552,6 +665,8 @@ class DungeonGraph:
             raise PermissionError("Cannot traverse undiscovered secret door")
         first_visit = ex["target_id"] is None
         if ex["target_id"] is None:
+            if self.is_authored:
+                raise PermissionError(str(ex.get("blocked_reason") or "Passage is impassable"))
             node = self._generate_node(cur, ex, rng_bank, ruleset)
         else:
             node = self.nodes[ex["target_id"]]

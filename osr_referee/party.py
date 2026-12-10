@@ -17,7 +17,9 @@ class Container:
     capacity_cn: int
     base_weight_cn: int
     coins_gp: int = 0
+    coins_ep: int = 0
     coins_sp: int = 0
+    coins_cp: int = 0
     gems_count: int = 0
     gems_value_gp: int = 0
     items_cn: int = 0
@@ -25,7 +27,7 @@ class Container:
     dropped: bool = False
 
     def contents_cn(self) -> int:
-        return self.coins_gp + self.coins_sp + self.gems_count + self.items_cn
+        return self.coins_gp + self.coins_ep + self.coins_sp + self.coins_cp + self.gems_count + self.items_cn
 
     def total_cn(self) -> int:
         return 0 if self.dropped else self.base_weight_cn + self.contents_cn()
@@ -33,22 +35,43 @@ class Container:
     def available_cn(self) -> int:
         return 0 if self.dropped else max(0, self.capacity_cn - self.contents_cn())
 
-    def add_physical(self, gp: int = 0, sp: int = 0, gems_count: int = 0, gems_value_gp: int = 0) -> tuple[int, int, int]:
-        """Store as many coins/gems as fit by physical coin-weight; return (fit_gp, fit_sp, fit_gems)."""
+    def add_physical_coins(
+        self,
+        gp: int = 0,
+        sp: int = 0,
+        gems_count: int = 0,
+        gems_value_gp: int = 0,
+        ep: int = 0,
+        cp: int = 0,
+    ) -> tuple[int, int, int, int, int]:
+        """Store highest value-per-coin treasure first; return (fit_gp, fit_ep, fit_sp, fit_cp, fit_gems)."""
         if self.dropped:
-            return 0, 0, 0
+            return 0, 0, 0, 0, 0
         room = self.available_cn()
         fit_gems = min(gems_count, room)
         room -= fit_gems
         fit_gp = min(gp, room)
         room -= fit_gp
+        fit_ep = min(ep, room)
+        room -= fit_ep
         fit_sp = min(sp, room)
+        room -= fit_sp
+        fit_cp = min(cp, room)
         self.gems_count += fit_gems
         if gems_count > 0 and fit_gems > 0:
             portion = (gems_value_gp * fit_gems) // gems_count
             self.gems_value_gp += portion
         self.coins_gp += fit_gp
+        self.coins_ep += fit_ep
         self.coins_sp += fit_sp
+        self.coins_cp += fit_cp
+        return fit_gp, fit_ep, fit_sp, fit_cp, fit_gems
+
+    def add_physical(self, gp: int = 0, sp: int = 0, gems_count: int = 0, gems_value_gp: int = 0) -> tuple[int, int, int]:
+        """Store as many coins/gems as fit by physical coin-weight; return (fit_gp, fit_sp, fit_gems)."""
+        fit_gp, _, fit_sp, _, fit_gems = self.add_physical_coins(
+            gp=gp, sp=sp, gems_count=gems_count, gems_value_gp=gems_value_gp
+        )
         return fit_gp, fit_sp, fit_gems
 
 
@@ -76,10 +99,13 @@ class Actor:
     oil_flasks: int = 0
     rations_days: int = 0
     loose_gp: int = 0
+    loose_ep: int = 0
     loose_sp: int = 0
+    loose_cp: int = 0
     loose_gems_count: int = 0
     loose_gems_value_gp: int = 0
     magic_items: list[str] = field(default_factory=list)
+    items: list[str] = field(default_factory=list)
     misc_gear_cn: int = 80
     containers: list[Container] = field(default_factory=list)
     prepared_spells: list[str] = field(default_factory=list)
@@ -154,7 +180,7 @@ class Actor:
         )
         supplies_cn = (self.torches * 10) + (self.oil_flasks * 30) + self.ammo + (self.rations_days * 10)
         containers_cn = sum(c.total_cn() for c in self.containers)
-        loose_cn = self.loose_gp + self.loose_sp + self.loose_gems_count
+        loose_cn = self.loose_gp + self.loose_ep + self.loose_sp + self.loose_cp + self.loose_gems_count
         return armor_cn + melee_cn + missile_cn + self.misc_gear_cn + supplies_cn + containers_cn + loose_cn
 
     def movement_band(self, ruleset: Ruleset) -> dict[str, Any]:
@@ -162,9 +188,11 @@ class Actor:
 
     def carried_treasure_value_gp(self) -> int:
         gp = self.loose_gp + sum(c.coins_gp for c in self.containers if not c.dropped)
+        ep = self.loose_ep + sum(c.coins_ep for c in self.containers if not c.dropped)
         sp = self.loose_sp + sum(c.coins_sp for c in self.containers if not c.dropped)
+        cp = self.loose_cp + sum(c.coins_cp for c in self.containers if not c.dropped)
         gems = self.loose_gems_value_gp + sum(c.gems_value_gp for c in self.containers if not c.dropped)
-        return gp + (sp // 10) + gems
+        return ((cp + sp * 10 + ep * 50 + gp * 100) // 100) + gems
 
     def public_summary(self, ruleset: Ruleset) -> dict[str, Any]:
         band = self.movement_band(ruleset)
@@ -198,6 +226,7 @@ class Actor:
             "active_effects": dict(self.active_effects),
             "prepared_spells": list(self.prepared_spells),
             "magic_items": list(self.magic_items),
+            "items": list(self.items),
         }
 
 
@@ -218,6 +247,9 @@ def build_starter_actor(
     xp_target_class: str | None = None,
     abilities: dict[str, int] | None = None,
     is_retainer: bool = False,
+    items: list[str] | None = None,
+    oil_flasks: int | None = None,
+    torches: int | None = None,
 ) -> Actor:
     spec = ruleset.class_spec(char_class)
     if xp_target_class is not None and char_class == "elf" and xp_target_class not in spec["dual_classes"]:
@@ -249,7 +281,8 @@ def build_starter_actor(
 
     levels = {"fighting_man": 1, "magic_user": 1} if char_class == "elf" else {char_class: 1}
     xps = {"fighting_man": 0, "magic_user": 0} if char_class == "elf" else {char_class: 0}
-    default_torches = 6 if not is_retainer else 0
+    default_torches = (6 if not is_retainer else 0) if torches is None else int(torches)
+    default_oil = 0 if oil_flasks is None else int(oil_flasks)
     default_rations = 7 if not is_retainer else 3
     default_ammo = 20 if missile_weapon_id else 0
 
@@ -270,7 +303,9 @@ def build_starter_actor(
         class_xp=xps,
         ammo=default_ammo,
         torches=default_torches,
+        oil_flasks=default_oil,
         rations_days=default_rations,
+        items=list(items or []),
         containers=[pack],
         hidden_loyalty=max(3, min(18, 8 + ruleset.charisma_stats(scores["cha"])[1])),
     )
@@ -312,38 +347,92 @@ class Party:
         gems_count: int = 0,
         gems_value_gp: int = 0,
         magic_items: list[str] | None = None,
+        ep: int = 0,
+        cp: int = 0,
+        key_items: list[str] | None = None,
     ) -> dict[str, Any]:
         """Distribute physical coins and gems into living backpacks/sacks; overflow into loose carry."""
         living = self.living_members()
         if not living:
             raise ValueError("Cannot collect treasure with no living members")
-        rem_gp, rem_sp, rem_gems, rem_gems_val = gp, sp, gems_count, gems_value_gp
+        rem_gp, rem_ep, rem_sp, rem_cp, rem_gems, rem_gems_val = gp, ep, sp, cp, gems_count, gems_value_gp
         for actor in living:
             for box in actor.containers:
-                if rem_gp == 0 and rem_sp == 0 and rem_gems == 0:
+                if rem_gp == 0 and rem_ep == 0 and rem_sp == 0 and rem_cp == 0 and rem_gems == 0:
                     break
-                fgp, fsp, fgems = box.add_physical(rem_gp, rem_sp, rem_gems, rem_gems_val)
+                fgp, fep, fsp, fcp, fgems = box.add_physical_coins(
+                    gp=rem_gp, ep=rem_ep, sp=rem_sp, cp=rem_cp, gems_count=rem_gems, gems_value_gp=rem_gems_val
+                )
                 if rem_gems > 0 and fgems > 0:
                     took_val = (rem_gems_val * fgems) // rem_gems
                     rem_gems_val -= took_val
                 rem_gp -= fgp
+                rem_ep -= fep
                 rem_sp -= fsp
+                rem_cp -= fcp
                 rem_gems -= fgems
         carrier = living[0]
         carrier.loose_gp += rem_gp
+        carrier.loose_ep += rem_ep
         carrier.loose_sp += rem_sp
+        carrier.loose_cp += rem_cp
         carrier.loose_gems_count += rem_gems
         carrier.loose_gems_value_gp += rem_gems_val
         for item in magic_items or []:
             carrier.magic_items.append(item)
+        for kitem in key_items or []:
+            carrier.items.append(kitem)
         return {
             "gp": gp,
+            "ep": ep,
             "sp": sp,
+            "cp": cp,
             "gems_count": gems_count,
             "gems_value_gp": gems_value_gp,
             "magic_items": list(magic_items or []),
-            "total_value_gp": gp + (sp // 10) + gems_value_gp,
+            "key_items": list(key_items or []),
+            "total_value_gp": ((cp + sp * 10 + ep * 50 + gp * 100) // 100) + gems_value_gp,
         }
+
+    def double_carried_treasure(self) -> dict[str, int]:
+        """Double coins and gems currently carried by living party members."""
+        before_gp = self.dungeon_loot_value_gp()
+        for actor in self.living_members():
+            actor.loose_gp *= 2
+            actor.loose_ep *= 2
+            actor.loose_sp *= 2
+            actor.loose_cp *= 2
+            actor.loose_gems_count *= 2
+            actor.loose_gems_value_gp *= 2
+            for box in actor.containers:
+                if not box.dropped:
+                    box.coins_gp *= 2
+                    box.coins_ep *= 2
+                    box.coins_sp *= 2
+                    box.coins_cp *= 2
+                    box.gems_count *= 2
+                    box.gems_value_gp *= 2
+        return {"before_gp": before_gp, "after_gp": self.dungeon_loot_value_gp()}
+
+    def vanish_carried_treasure(self) -> dict[str, int]:
+        """Remove all coins and gems currently carried by living party members."""
+        before_gp = self.dungeon_loot_value_gp()
+        for actor in self.living_members():
+            actor.loose_gp = 0
+            actor.loose_ep = 0
+            actor.loose_sp = 0
+            actor.loose_cp = 0
+            actor.loose_gems_count = 0
+            actor.loose_gems_value_gp = 0
+            for box in actor.containers:
+                if not box.dropped:
+                    box.coins_gp = 0
+                    box.coins_ep = 0
+                    box.coins_sp = 0
+                    box.coins_cp = 0
+                    box.gems_count = 0
+                    box.gems_value_gp = 0
+        return {"lost_gp": before_gp, "after_gp": 0}
 
     def drop_containers(self, actor_id: str) -> int:
         actor = self.actors[actor_id]
@@ -560,12 +649,16 @@ class Party:
 
         for actor in living:
             actor.loose_gp = 0
+            actor.loose_ep = 0
             actor.loose_sp = 0
+            actor.loose_cp = 0
             actor.loose_gems_count = 0
             actor.loose_gems_value_gp = 0
             for box in actor.containers:
                 box.coins_gp = 0
+                box.coins_ep = 0
                 box.coins_sp = 0
+                box.coins_cp = 0
                 box.gems_count = 0
                 box.gems_value_gp = 0
 
