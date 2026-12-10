@@ -28,7 +28,7 @@ class DiceSpec:
 
 def parse_dice(spec: str | int) -> DiceSpec:
     """Parse strict NdX+M or integer specs; reject unresolved range strings."""
-    if isinstance(spec, int):
+    if isinstance(spec, int) and not isinstance(spec, bool):
         return DiceSpec(count=0, sides=0, modifier=spec, raw=str(spec))
     raw = str(spec).strip()
     m = _DICE_RE.match(raw)
@@ -117,12 +117,25 @@ class RngBank:
             self.streams[name] = DiceStream(name, self.master_seed)
         return self.streams[name]
 
+    def derive_stream(self, label: str) -> DiceStream:
+        """Create an independent deterministic one-off stream for a spatial coordinate or edge."""
+        return DiceStream(label, self.master_seed)
+
     def counters(self) -> dict[str, int]:
         return {name: s.counter for name, s in self.streams.items()}
 
     def restore_counters(self, counters: dict[str, int]) -> None:
+        for name in list(self.streams.keys()):
+            if name not in counters:
+                del self.streams[name]
         for name, val in counters.items():
             self.stream(name).counter = int(val)
+
+    def snapshot(self) -> dict[str, int]:
+        return self.counters()
+
+    def restore(self, snap: dict[str, int]) -> None:
+        self.restore_counters(snap)
 
 
 def roll_dice(spec: str | DiceSpec, rng: DiceStream, min_total: int | None = None) -> tuple[int, list[int]]:

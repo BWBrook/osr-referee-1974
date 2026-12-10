@@ -123,7 +123,7 @@ def check_ngram_overlap(root: Path, compare_dir: Path, n: int = 8) -> list[str]:
         return [f"No reference n-grams loaded from {compare_dir}"]
 
     errors: list[str] = []
-    target_dirs = [root / "rules", root / "protocol", root / "README.md", root / "ATTRIBUTION.md"]
+    target_dirs = [root / "osr_referee" / "rules", root / "protocol", root / "README.md", root / "ATTRIBUTION.md"]
     for target in target_dirs:
         paths = [target] if target.is_file() else sorted(target.rglob("*")) if target.exists() else []
         for path in paths:
@@ -146,32 +146,33 @@ def check_ngram_overlap(root: Path, compare_dir: Path, n: int = 8) -> list[str]:
 def check_vocabulary_allowlist(root: Path) -> list[str]:
     """Verify class, monster, and spell identifiers stay inside curated allow-lists."""
     errors: list[str] = []
+    rules_dir = root / "osr_referee" / "rules"
 
-    classes_path = root / "rules" / "classes.json"
+    classes_path = rules_dir / "classes.json"
     if classes_path.exists():
         cdata = json.loads(classes_path.read_text(encoding="utf-8"))
         for cid, cspec in cdata.get("classes", {}).items():
             if cid not in ALLOWED_CLASS_IDS:
-                errors.append(f"rules/classes.json: disallowed class id {cid!r}")
+                errors.append(f"osr_referee/rules/classes.json: disallowed class id {cid!r}")
             for row in cspec.get("progression", []):
                 if "title" in row:
-                    errors.append(f"rules/classes.json: disallowed historical title on {cid} L{row.get('level')}")
+                    errors.append(f"osr_referee/rules/classes.json: disallowed historical title on {cid} L{row.get('level')}")
 
-    monsters_path = root / "rules" / "monsters_l1_l4.json"
+    monsters_path = rules_dir / "monsters_l1_l4.json"
     if monsters_path.exists():
         mdata = json.loads(monsters_path.read_text(encoding="utf-8"))
         for mid, mspec in mdata.get("monsters", {}).items():
             if mspec.get("origin") == "authored_fauna":
                 continue
             if mid not in ALLOWED_CLASSIC_MONSTER_IDS:
-                errors.append(f"rules/monsters_l1_l4.json: monster {mid!r} not in allow-list")
+                errors.append(f"osr_referee/rules/monsters_l1_l4.json: monster {mid!r} not in allow-list")
 
-    spells_path = root / "rules" / "spells_l1_l3.json"
+    spells_path = rules_dir / "spells_l1_l3.json"
     if spells_path.exists():
         sdata = json.loads(spells_path.read_text(encoding="utf-8"))
         for sid in sdata.get("spells", {}):
             if sid not in ALLOWED_SPELL_IDS:
-                errors.append(f"rules/spells_l1_l3.json: spell {sid!r} not in allow-list")
+                errors.append(f"osr_referee/rules/spells_l1_l3.json: spell {sid!r} not in allow-list")
 
     return errors
 

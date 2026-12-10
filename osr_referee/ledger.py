@@ -1,7 +1,8 @@
-"""Append-only SHA-256 hash-chained audit ledger with idempotent command keys."""
+"""Append-only SHA-256 hash-chained audit ledger with detached deep-copied payloads."""
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from dataclasses import asdict, dataclass
@@ -25,11 +26,12 @@ class Event:
 
     @classmethod
     def build(cls, seq: int, command_id: str, kind: str, payload: dict[str, Any], prev_hash: str) -> "Event":
+        detached = copy.deepcopy(payload)
         body = _canonical_json(
-            {"seq": seq, "command_id": command_id, "kind": kind, "payload": payload, "prev_hash": prev_hash}
+            {"seq": seq, "command_id": command_id, "kind": kind, "payload": detached, "prev_hash": prev_hash}
         )
         digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
-        return cls(seq=seq, command_id=command_id, kind=kind, payload=payload, prev_hash=prev_hash, hash=digest)
+        return cls(seq=seq, command_id=command_id, kind=kind, payload=detached, prev_hash=prev_hash, hash=digest)
 
 
 class Ledger:
@@ -46,17 +48,31 @@ class Ledger:
         return self.events[-1].hash if self.events else GENESIS_HASH
 
     def get_by_command_id(self, command_id: str) -> Event | None:
-        return self._by_command_id.get(command_id)
+        ev = self._by_command_id.get(command_id)
+        if ev is None:
+            return None
+        return Event(
+            seq=ev.seq,
+            command_id=ev.command_id,
+            kind=ev.kind,
+            payload=copy.deepcopy(ev.payload),
+            prev_hash=ev.prev_hash,
+            hash=ev.hash,
+        )
 
     def append(self, command_id: str, kind: str, payload: dict[str, Any]) -> Event:
         existing = self._by_command_id.get(command_id)
         if existing is not None:
-            return existing
+            if existing.kind != kind or existing.payload.get("params") != payload.get("params"):
+                raise ValueError(
+                    f"command_id conflict: {command_id!r} already committed for {existing.kind!r} with different parameters"
+                )
+            return self.get_by_command_id(command_id)  # type: ignore[return-value]
         seq = len(self.events)
         ev = Event.build(seq=seq, command_id=command_id, kind=kind, payload=payload, prev_hash=self.tail_hash())
         self.events.append(ev)
         self._by_command_id[command_id] = ev
-        return ev
+        return self.get_by_command_id(command_id)  # type: ignore[return-value]
 
     def verify_chain(self) -> list[str]:
         errors: list[str] = []
@@ -80,7 +96,7 @@ class Ledger:
         return "\n".join(_canonical_json(asdict(ev)) for ev in self.events) + ("\n" if self.events else "")
 
     @classmethod
-    def from_jsonl(cls, text: str) -> "Ledger":
+    def from_jsonl(cls, text: str, verify: bool = True) -> "Ledger":
         ledger = cls()
         for line in text.splitlines():
             if not line.strip():
@@ -90,10 +106,16 @@ class Ledger:
                 seq=int(raw["seq"]),
                 command_id=str(raw["command_id"]),
                 kind=str(raw["kind"]),
-                payload=dict(raw["payload"]),
+                payload=copy.deepcopy(dict(raw["payload"])),
                 prev_hash=str(raw["prev_hash"]),
                 hash=str(raw["hash"]),
             )
+            if ev.command_id in ledger._by_command_id:
+                raise ValueError(f"Duplicate command_id in imported ledger: {ev.command_id!r}")
             ledger.events.append(ev)
             ledger._by_command_id[ev.command_id] = ev
+        if verify:
+            errors = ledger.verify_chain()
+            if errors:
+                raise ValueError(f"Imported ledger failed verification: {'; '.join(errors)}")
         return ledger

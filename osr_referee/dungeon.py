@@ -1,14 +1,14 @@
-"""Procedural orthogonal dungeon generator and hash-committed SealedDeck."""
+"""Bidirectional orthogonal procedural dungeon graph and deterministic SealedDeck."""
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
-import secrets
 from dataclasses import dataclass, field
 from typing import Any
 
-from .dice import DiceStream, roll_dice
+from .dice import DiceStream, RngBank, roll_dice
 from .rules import Ruleset
 
 
@@ -20,17 +20,28 @@ def _lookup_d_row(rows: list[dict[str, Any]], roll: int) -> dict[str, Any]:
 
 
 class SealedDeck:
-    """Hash-committed mystery deck allowing reveals solely on Table 4.9=18 or 4.11=20."""
+    """Hash-committed mystery deck allowing reveals strictly on room entry for contents_18 / trap_20."""
 
     VALID_TRIGGERS = {"contents_18", "trap_20"}
 
-    def __init__(self, cards: list[dict[str, Any]], salts: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        cards: list[dict[str, Any]],
+        salts: list[str] | None = None,
+        deck_secret: str = "default-demo-deck",
+    ) -> None:
         if not cards:
             raise ValueError("SealedDeck requires at least one card")
-        self._cards = [dict(c) for c in cards]
-        self._salts = [s for s in salts] if salts is not None else [secrets.token_hex(16) for _ in cards]
-        if len(self._salts) != len(self._cards):
-            raise ValueError("Salts length must match cards length")
+        self._cards = [copy.deepcopy(c) for c in cards]
+        if salts is not None:
+            if len(salts) != len(self._cards):
+                raise ValueError("Salts length must match cards length")
+            self._salts = [str(s) for s in salts]
+        else:
+            self._salts = [
+                hashlib.sha256(f"{deck_secret}::card::{idx}".encode("utf-8")).hexdigest()[:32]
+                for idx in range(len(self._cards))
+            ]
         self.commitments: list[dict[str, Any]] = []
         for idx, (card, salt) in enumerate(zip(self._cards, self._salts)):
             payload = json.dumps({"salt": salt, "card": card}, sort_keys=True, separators=(",", ":"))
@@ -44,27 +55,32 @@ class SealedDeck:
     def peek_unrevealed(self) -> None:
         raise PermissionError("Unrevealed SealedDeck contents cannot be inspected before engine trigger")
 
-    def reveal(self, trigger_source: str) -> dict[str, Any]:
+    def reveal(self, trigger_source: str, node_id: str = "") -> dict[str, Any]:
         if trigger_source not in self.VALID_TRIGGERS:
             raise PermissionError(
                 f"SealedDeck reveal denied for trigger {trigger_source!r}; requires contents_18 or trap_20"
             )
         if self._cursor >= len(self._cards):
-            return {"exhausted": True, "trigger": trigger_source}
+            return {"exhausted": True, "trigger": trigger_source, "node_id": node_id}
         idx = self._cursor
         self._cursor += 1
         record = {
             "index": idx,
             "trigger": trigger_source,
+            "node_id": node_id,
             "salt": self._salts[idx],
-            "card": self._cards[idx],
+            "card": copy.deepcopy(self._cards[idx]),
             "commitment_sha256": self.commitments[idx]["sha256"],
         }
-        self.revealed.append(record)
+        self.revealed.append(copy.deepcopy(record))
         return record
 
     def verify_reveal(self, record: dict[str, Any]) -> bool:
+        if record.get("trigger") not in self.VALID_TRIGGERS:
+            return False
         idx = int(record["index"])
+        if idx < 0 or idx >= len(self.commitments):
+            return False
         expected = self.commitments[idx]["sha256"]
         payload = json.dumps({"salt": record["salt"], "card": record["card"]}, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest() == expected
@@ -74,30 +90,58 @@ class SealedDeck:
 class DungeonNode:
     node_id: str
     depth: int
-    kind: str  # "chamber", "corridor", "stairs"
+    kind: str  # "chamber", "corridor", "stairs", "cave"
     x: int
     y: int
     facing_deg: int
     width_ft: int
     height_ft: int
     shape: str
+    distance_ft: int = 60
     exits: list[dict[str, Any]] = field(default_factory=list)
     contents_kind: str = "empty"
+    monsters_spawned: bool = False
+    wandering_on_entry: bool = False
     trap: dict[str, Any] | None = None
-    treasure_gp: int = 0
+    treasure: dict[str, Any] | None = None
+    cave_or_pool: dict[str, Any] | None = None
+    pending_sealed_trigger: str | None = None
     sealed_card: dict[str, Any] | None = None
     visited: bool = False
 
 
 class DungeonGraph:
-    """90-degree orthogonal procedural dungeon layout initialized at Depth 1 Entrance."""
+    """Bidirectional collision-safe orthogonal dungeon layout capped at Depth 4."""
 
     _DIR_DELTAS = {0: (0, 1), 90: (1, 0), 180: (0, -1), 270: (-1, 0)}
 
-    def __init__(self) -> None:
+    def __init__(self, ruleset: Ruleset, rng_bank: RngBank) -> None:
         self.nodes: dict[str, DungeonNode] = {}
+        self.coords: dict[tuple[int, int, int], str] = {}
         self.current_node_id: str = "N000"
         self._next_num = 1
+
+        ent_rng = rng_bank.derive_stream("map::entrance")
+        ent_row = _lookup_d_row(ruleset.dungeon_gen["entrance_room_d6"], ent_rng.randint(1, 6))
+        exits: list[dict[str, Any]] = []
+        wall_names = ("north", "east", "west", "south")
+        facings = (0, 90, 270, 180)
+        for ei in range(int(ent_row["exits"])):
+            exits.append(
+                {
+                    "exit_id": f"N000_E{ei}",
+                    "wall": wall_names[ei % 4],
+                    "facing_deg": facings[ei % 4],
+                    "target_id": None,
+                    "is_door": ei == 0,
+                    "door_state": "closed" if ei == 0 else "open",
+                    "is_secret": False,
+                    "secret_found": True,
+                    "is_stairs": False,
+                    "stairs_delta_depth": 0,
+                }
+            )
+
         entrance = DungeonNode(
             node_id="N000",
             depth=1,
@@ -105,96 +149,215 @@ class DungeonGraph:
             x=0,
             y=0,
             facing_deg=0,
-            width_ft=20,
-            height_ft=30,
-            shape="entrance_hall",
-            exits=[
-                {"exit_id": "N000_E0", "wall": "north", "facing_deg": 0, "target_id": None, "is_door": True, "is_secret": False, "secret_found": True},
-                {"exit_id": "N000_E1", "wall": "east", "facing_deg": 90, "target_id": None, "is_door": False, "is_secret": False, "secret_found": True},
-            ],
+            width_ft=int(ent_row["width_ft"]),
+            height_ft=int(ent_row["height_ft"]),
+            shape=str(ent_row["shape"]),
+            distance_ft=int(ent_row["height_ft"]),
+            exits=exits,
             contents_kind="entrance",
             visited=True,
         )
         self.nodes["N000"] = entrance
+        self.coords[(1, 0, 0)] = "N000"
 
     def current_node(self) -> DungeonNode:
         return self.nodes[self.current_node_id]
+
+    def find_exit(self, node: DungeonNode, exit_id: str | None = None, exit_index: int | None = None) -> tuple[int, dict[str, Any]]:
+        if exit_id is not None:
+            for idx, ex in enumerate(node.exits):
+                if ex["exit_id"] == exit_id:
+                    return idx, ex
+            raise ValueError(f"Exit {exit_id!r} not found on node {node.node_id}")
+        if exit_index is not None:
+            if exit_index < 0 or exit_index >= len(node.exits):
+                raise IndexError(f"Invalid exit_index {exit_index} for {node.node_id}")
+            return exit_index, node.exits[exit_index]
+        raise ValueError("Must supply exit_id or exit_index")
 
     def _new_id(self) -> str:
         nid = f"N{self._next_num:03d}"
         self._next_num += 1
         return nid
 
+    def _ensure_reciprocal_link(self, source: DungeonNode, target: DungeonNode, facing_deg: int) -> None:
+        if any(e["target_id"] == source.node_id for e in target.exits):
+            return
+        target.exits.insert(
+            0,
+            {
+                "exit_id": f"{target.node_id}_BACK_{len(target.exits)}",
+                "wall": "return",
+                "facing_deg": (facing_deg + 180) % 360,
+                "target_id": source.node_id,
+                "is_door": False,
+                "door_state": "open",
+                "is_secret": False,
+                "secret_found": True,
+                "is_stairs": source.depth != target.depth,
+                "stairs_delta_depth": source.depth - target.depth,
+            },
+        )
+
+    def _place_coords(self, parent: DungeonNode, facing: int, target_depth: int) -> tuple[int, int, int]:
+        dx, dy = self._DIR_DELTAS[facing]
+        nx, ny = parent.x + dx, parent.y + dy
+        if (target_depth, nx, ny) not in self.coords:
+            return target_depth, nx, ny
+        # Probe open cardinal offsets on that depth before extending radially
+        for step in (1, 2):
+            for ox, oy in ((dx * step, dy * step), (1 * step, 0), (0, 1 * step), (-1 * step, 0), (0, -1 * step)):
+                cx, cy = parent.x + ox, parent.y + oy
+                if (target_depth, cx, cy) not in self.coords:
+                    return target_depth, cx, cy
+        k = 3
+        while (target_depth, parent.x + dx * k, parent.y + dy * k) in self.coords:
+            k += 1
+        return target_depth, parent.x + dx * k, parent.y + dy * k
+
+    def _roll_treasure(self, depth: int, rng: DiceStream, ruleset: Ruleset) -> dict[str, Any]:
+        row = next(
+            (r for r in ruleset.dungeon_gen["treasure_by_depth"] if int(r["min_depth"]) <= depth <= int(r["max_depth"])),
+            ruleset.dungeon_gen["treasure_by_depth"][-1],
+        )
+        sp = roll_dice(row["sp_dice"], rng)[0] * int(row["sp_mult"])
+        gp = roll_dice(row["gp_dice"], rng)[0] * int(row["gp_mult"]) if rng.percent() <= int(row["gp_presence_pct"]) else 0
+        gems_count = roll_dice(row["gems_dice"], rng)[0] if rng.randint(1, 20) <= int(row["gems_d20_max"]) else 0
+        gems_value_gp = sum(rng.choice([10, 50, 100, 500]) for _ in range(gems_count))
+        magic_items = []
+        if rng.randint(1, 20) <= int(row["magic_d20_max"]):
+            magic_items.append(rng.choice(ruleset.dungeon_gen["starter_magic_items"]))
+        return {
+            "gp": gp,
+            "sp": sp,
+            "gems_count": gems_count,
+            "gems_value_gp": gems_value_gp,
+            "magic_items": magic_items,
+            "claimed": False,
+        }
+
     def _generate_node(
         self,
         parent: DungeonNode,
-        exit_index: int,
-        rng: DiceStream,
-        treasure_rng: DiceStream,
+        ex: dict[str, Any],
+        rng_bank: RngBank,
         ruleset: Ruleset,
-        deck: SealedDeck | None,
     ) -> DungeonNode:
-        ex = parent.exits[exit_index]
         facing = int(ex["facing_deg"]) % 360
-        dx, dy = self._DIR_DELTAS[facing]
-        nx, ny = parent.x + dx, parent.y + dy
-        depth = parent.depth
+        max_depth = int(ruleset.dungeon_gen.get("max_supported_depth", 4))
 
-        per_roll = rng.randint(1, 20)
-        per = _lookup_d_row(ruleset.dungeon_gen["periodic_check_d20"], per_roll)
+        # Handle stair traversal explicitly chosen by player
+        if ex.get("is_stairs"):
+            target_depth = max(1, min(max_depth, parent.depth + int(ex.get("stairs_delta_depth", 1))))
+        else:
+            target_depth = parent.depth
+
+        # Check immediate neighbor collision first for same-depth loops
+        dx, dy = self._DIR_DELTAS[facing]
+        cand = (target_depth, parent.x + dx, parent.y + dy)
+        if cand in self.coords and self.coords[cand] != parent.node_id and not ex.get("is_stairs"):
+            existing = self.nodes[self.coords[cand]]
+            ex["target_id"] = existing.node_id
+            self._ensure_reciprocal_link(parent, existing, facing)
+            return existing
+
+        depth, nx, ny = self._place_coords(parent, facing, target_depth)
+        gen_rng = rng_bank.derive_stream(f"map::{parent.node_id}::{ex['exit_id']}")
+
+        per = _lookup_d_row(ruleset.dungeon_gen["periodic_check_d20"], gen_rng.randint(1, 20))
         kind_raw = per["kind"]
 
         nid = self._new_id()
-        width_row = _lookup_d_row(ruleset.dungeon_gen["passage_width_d12"], rng.randint(1, 12))
-        width_ft = int(width_row["width_ft"])
+        width_ft = int(_lookup_d_row(ruleset.dungeon_gen["passage_width_d12"], gen_rng.randint(1, 12))["width_ft"])
         height_ft = 60
+        distance_ft = 60
         shape = "corridor"
         node_kind = "corridor"
-        exits: list[dict[str, Any]] = []
+        exits: list[dict[str, Any]] = [
+            {
+                "exit_id": f"{nid}_BACK",
+                "wall": "return",
+                "facing_deg": (facing + 180) % 360,
+                "target_id": parent.node_id,
+                "is_door": bool(ex.get("is_door", False)),
+                "door_state": "open",
+                "is_secret": False,
+                "secret_found": True,
+                "is_stairs": bool(ex.get("is_stairs", False)),
+                "stairs_delta_depth": parent.depth - depth,
+            }
+        ]
         contents = "empty"
+        wandering_on_entry = kind_raw == "wandering_monster"
         trap = None
-        treasure_gp = 0
-        sealed_card = None
+        treasure = None
+        cave_or_pool = None
+        pending_sealed = None
 
         if kind_raw in ("chamber", "door"):
+            is_room = kind_raw == "door"
             node_kind = "chamber"
-            ch = _lookup_d_row(ruleset.dungeon_gen["chamber_shapes_d12"], rng.randint(1, 12))
+            ch = _lookup_d_row(ruleset.dungeon_gen["chamber_shapes_d12"], gen_rng.randint(1, 12))
             if ch["shape"] == "unusual":
-                un = _lookup_d_row(ruleset.dungeon_gen["unusual_shape_d12"], rng.randint(1, 12))
-                shape = un["shape"]
-                width_ft = height_ft = int(un["diameter_ft"])
+                un = _lookup_d_row(ruleset.dungeon_gen["unusual_shape_d12"], gen_rng.randint(1, 12))
+                if un["shape"] == "irregular" and gen_rng.randint(1, 6) <= 2:
+                    # Route cavernous irregular finds into cave + lake/pool generator (4.13-4.15)
+                    node_kind = "cave"
+                    cv = _lookup_d_row(ruleset.dungeon_gen["caves_d12"], gen_rng.randint(1, 12))
+                    shape = "cavern"
+                    width_ft, height_ft = int(cv["width_ft"]), int(cv["height_ft"])
+                    if cv["check_pool"] or cv["check_lake"]:
+                        lp = _lookup_d_row(ruleset.dungeon_gen["lakes_pools_d12"], gen_rng.randint(1, 12))
+                        cave_or_pool = dict(lp)
+                        if lp["magic"]:
+                            cave_or_pool["magic_effect"] = _lookup_d_row(
+                                ruleset.dungeon_gen["magic_pools_d12"], gen_rng.randint(1, 12)
+                            )["effect"]
+                else:
+                    shape = str(un["shape"])
+                    width_ft = height_ft = int(un["diameter_ft"])
             else:
-                shape = ch["shape"]
-                width_ft = int(ch["width_ft"])
-                height_ft = int(ch["height_ft"])
-            exit_cnt = int(_lookup_d_row(ruleset.dungeon_gen["exit_count_d6"], rng.randint(1, 6))["exits"])
+                shape = str(ch["shape"])
+                if is_room:
+                    width_ft, height_ft = int(ch["room_alt"][0]), int(ch["room_alt"][1])
+                else:
+                    width_ft, height_ft = int(ch["width_ft"]), int(ch["height_ft"])
+            distance_ft = max(30, min(60, height_ft))
+            raw_exit_cnt = int(_lookup_d_row(ruleset.dungeon_gen["exit_count_d6"], gen_rng.randint(1, 6))["exits"])
+            exit_cnt = max(1, raw_exit_cnt - 1) if is_room else raw_exit_cnt
+            used_facings = {(facing + 180) % 360}
             for ei in range(exit_cnt):
-                loc = _lookup_d_row(ruleset.dungeon_gen["exit_location_d12"], rng.randint(1, 12))
+                loc = _lookup_d_row(ruleset.dungeon_gen["exit_location_d12"], gen_rng.randint(1, 12))
                 e_facing = (facing + int(loc["direction_deg"])) % 360
+                if e_facing in used_facings:
+                    e_facing = (e_facing + 90) % 360
+                used_facings.add(e_facing)
                 exits.append(
                     {
                         "exit_id": f"{nid}_E{ei}",
-                        "wall": loc["wall"],
+                        "wall": str(loc["wall"]),
                         "facing_deg": e_facing,
                         "target_id": None,
-                        "is_door": rng.randint(1, 6) <= 3,
+                        "is_door": gen_rng.randint(1, 6) <= 3,
+                        "door_state": "closed",
                         "is_secret": False,
                         "secret_found": True,
+                        "is_stairs": False,
+                        "stairs_delta_depth": 0,
                     }
                 )
-            cnt_roll = rng.randint(1, 20)
-            contents = _lookup_d_row(ruleset.dungeon_gen["chamber_contents_d20"], cnt_roll)["kind"]
+            contents = str(_lookup_d_row(ruleset.dungeon_gen["chamber_contents_d20"], gen_rng.randint(1, 20))["kind"])
             if contents == "sealed_envelope":
-                if deck is not None and deck.remaining_count() > 0:
-                    sealed_card = deck.reveal("contents_18")
-                else:
-                    contents = "empty"
+                pending_sealed = "contents_18"
             elif contents == "trap":
-                tr_roll = rng.randint(1, 20)
-                trap = dict(_lookup_d_row(ruleset.dungeon_gen["traps_d20"], tr_roll))
-                if trap["kind"] == "sealed_envelope" and deck is not None and deck.remaining_count() > 0:
-                    sealed_card = deck.reveal("trap_20")
-                elif trap["kind"] == "secret_door":
+                tr = dict(_lookup_d_row(ruleset.dungeon_gen["traps_d20"], gen_rng.randint(1, 20)))
+                if tr["kind"] == "sealed_envelope":
+                    pending_sealed = "trap_20"
+                elif tr["kind"] == "gas_vent":
+                    gas = _lookup_d_row(ruleset.dungeon_gen["gas_d12"], gen_rng.randint(1, 12))
+                    tr["gas_effect"] = gas["effect"]
+                    tr["hazard"] = gas["hazard"]
+                elif tr["kind"] == "secret_door":
                     exits.append(
                         {
                             "exit_id": f"{nid}_S0",
@@ -202,45 +365,143 @@ class DungeonGraph:
                             "facing_deg": (facing + 90) % 360,
                             "target_id": None,
                             "is_door": True,
+                            "door_state": "closed",
                             "is_secret": True,
                             "secret_found": False,
+                            "is_stairs": False,
+                            "stairs_delta_depth": 0,
                         }
                     )
+                tr["triggered"] = False
+                tr["disarmed"] = tr["kind"] in ("secret_door", "sealed_envelope")
+                trap = tr
             if contents in ("monster_and_treasure", "unguarded_treasure"):
-                t_row = next(
-                    (r for r in ruleset.dungeon_gen["treasure_by_depth"] if r["min_depth"] <= depth <= r["max_depth"]),
-                    ruleset.dungeon_gen["treasure_by_depth"][-1],
-                )
-                gp = roll_dice(t_row["gp_dice"], treasure_rng)[0] * int(t_row["gp_mult"])
-                sp = roll_dice(t_row["sp_dice"], treasure_rng)[0] * int(t_row["sp_mult"])
-                treasure_gp = gp + max(1, sp // 10)
+                treasure = self._roll_treasure(depth, gen_rng, ruleset)
         elif kind_raw == "stairs":
             node_kind = "stairs"
-            st = _lookup_d_row(ruleset.dungeon_gen["stairs_d20"], rng.randint(1, 20))
-            depth = max(1, parent.depth + int(st["delta_depth"]))
-            shape = "stairs"
+            st = _lookup_d_row(ruleset.dungeon_gen["stairs_d20"], gen_rng.randint(1, 20))
+            delta = int(st["delta_depth"])
+            clamped_target = max(1, min(max_depth, depth + delta))
+            shape = "stairs_landing"
+            distance_ft = 30
             exits.append(
-                {"exit_id": f"{nid}_E0", "wall": "landing", "facing_deg": facing, "target_id": None, "is_door": False, "is_secret": False, "secret_found": True}
+                {
+                    "exit_id": f"{nid}_STAIRS",
+                    "wall": "stairwell",
+                    "facing_deg": facing,
+                    "target_id": None,
+                    "is_door": False,
+                    "door_state": "open",
+                    "is_secret": False,
+                    "secret_found": True,
+                    "is_stairs": True,
+                    "stairs_delta_depth": clamped_target - depth,
+                    "stair_description": st["description"],
+                }
+            )
+            exits.append(
+                {
+                    "exit_id": f"{nid}_E0",
+                    "wall": "opposite",
+                    "facing_deg": facing,
+                    "target_id": None,
+                    "is_door": False,
+                    "door_state": "open",
+                    "is_secret": False,
+                    "secret_found": True,
+                    "is_stairs": False,
+                    "stairs_delta_depth": 0,
+                }
             )
         elif kind_raw == "trap_trigger":
-            tr_roll = rng.randint(1, 20)
-            trap = dict(_lookup_d_row(ruleset.dungeon_gen["traps_d20"], tr_roll))
-            if trap["kind"] == "sealed_envelope" and deck is not None and deck.remaining_count() > 0:
-                sealed_card = deck.reveal("trap_20")
+            tr = dict(_lookup_d_row(ruleset.dungeon_gen["traps_d20"], gen_rng.randint(1, 20)))
+            if tr["kind"] == "sealed_envelope":
+                pending_sealed = "trap_20"
+            elif tr["kind"] == "gas_vent":
+                gas = _lookup_d_row(ruleset.dungeon_gen["gas_d12"], gen_rng.randint(1, 12))
+                tr["gas_effect"] = gas["effect"]
+                tr["hazard"] = gas["hazard"]
+            tr["triggered"] = False
+            tr["disarmed"] = tr["kind"] in ("secret_door", "sealed_envelope")
+            trap = tr
             exits.append(
-                {"exit_id": f"{nid}_E0", "wall": "opposite", "facing_deg": facing, "target_id": None, "is_door": False, "is_secret": False, "secret_found": True}
+                {
+                    "exit_id": f"{nid}_E0",
+                    "wall": "opposite",
+                    "facing_deg": facing,
+                    "target_id": None,
+                    "is_door": False,
+                    "door_state": "open",
+                    "is_secret": False,
+                    "secret_found": True,
+                    "is_stairs": False,
+                    "stairs_delta_depth": 0,
+                }
             )
         elif kind_raw == "dead_end":
+            shape = "alcove_end"
+            distance_ft = 30
+            # Keep return exit visible so dead ends never stall; add bonus secret door!
             exits.append(
-                {"exit_id": f"{nid}_S0", "wall": "end", "facing_deg": facing, "target_id": None, "is_door": True, "is_secret": True, "secret_found": False}
+                {
+                    "exit_id": f"{nid}_S0",
+                    "wall": "end",
+                    "facing_deg": facing,
+                    "target_id": None,
+                    "is_door": True,
+                    "door_state": "closed",
+                    "is_secret": True,
+                    "secret_found": False,
+                    "is_stairs": False,
+                    "stairs_delta_depth": 0,
+                }
             )
-        else:
-            turn = 0
-            if kind_raw == "side_passage_or_turn":
-                turn = int(_lookup_d_row(ruleset.dungeon_gen["orthogonal_turns_d12"], rng.randint(1, 12))["turn_deg"])
+        elif kind_raw == "side_passage_or_turn":
+            turn = int(_lookup_d_row(ruleset.dungeon_gen["orthogonal_turns_d12"], gen_rng.randint(1, 12))["turn_deg"])
             new_facing = (facing + turn) % 360
             exits.append(
-                {"exit_id": f"{nid}_E0", "wall": "opposite", "facing_deg": new_facing, "target_id": None, "is_door": False, "is_secret": False, "secret_found": True}
+                {
+                    "exit_id": f"{nid}_E0",
+                    "wall": "branch",
+                    "facing_deg": new_facing,
+                    "target_id": None,
+                    "is_door": False,
+                    "door_state": "open",
+                    "is_secret": False,
+                    "secret_found": True,
+                    "is_stairs": False,
+                    "stairs_delta_depth": 0,
+                }
+            )
+            if gen_rng.randint(1, 6) <= 3:
+                exits.append(
+                    {
+                        "exit_id": f"{nid}_E1",
+                        "wall": "ahead",
+                        "facing_deg": facing,
+                        "target_id": None,
+                        "is_door": False,
+                        "door_state": "open",
+                        "is_secret": False,
+                        "secret_found": True,
+                        "is_stairs": False,
+                        "stairs_delta_depth": 0,
+                    }
+                )
+        else:
+            exits.append(
+                {
+                    "exit_id": f"{nid}_E0",
+                    "wall": "opposite",
+                    "facing_deg": facing,
+                    "target_id": None,
+                    "is_door": False,
+                    "door_state": "open",
+                    "is_secret": False,
+                    "secret_found": True,
+                    "is_stairs": False,
+                    "stairs_delta_depth": 0,
+                }
             )
 
         node = DungeonNode(
@@ -253,58 +514,65 @@ class DungeonGraph:
             width_ft=width_ft,
             height_ft=height_ft,
             shape=shape,
+            distance_ft=distance_ft,
             exits=exits,
             contents_kind=contents,
+            wandering_on_entry=wandering_on_entry,
             trap=trap,
-            treasure_gp=treasure_gp,
-            sealed_card=sealed_card,
+            treasure=treasure,
+            cave_or_pool=cave_or_pool,
+            pending_sealed_trigger=pending_sealed,
             visited=False,
         )
         self.nodes[nid] = node
+        self.coords[(depth, nx, ny)] = nid
         ex["target_id"] = nid
+        return node
+
+    def enter_node(self, node: DungeonNode, deck: SealedDeck | None = None) -> DungeonNode:
+        node.visited = True
+        self.current_node_id = node.node_id
+        if node.pending_sealed_trigger and node.sealed_card is None and deck is not None and deck.remaining_count() > 0:
+            node.sealed_card = deck.reveal(node.pending_sealed_trigger, node_id=node.node_id)
+            node.pending_sealed_trigger = None
         return node
 
     def move_through_exit(
         self,
-        exit_index: int,
-        rng: DiceStream,
-        treasure_rng: DiceStream,
+        rng_bank: RngBank,
         ruleset: Ruleset,
         deck: SealedDeck | None = None,
-    ) -> DungeonNode:
+        exit_id: str | None = None,
+        exit_index: int | None = None,
+    ) -> tuple[DungeonNode, bool]:
+        """Move through an exit; returns (destination_node, first_time_entered)."""
         cur = self.current_node()
-        if exit_index < 0 or exit_index >= len(cur.exits):
-            raise IndexError(f"Invalid exit_index {exit_index} for {cur.node_id}")
-        ex = cur.exits[exit_index]
+        _, ex = self.find_exit(cur, exit_id=exit_id, exit_index=exit_index)
         if ex["is_secret"] and not ex["secret_found"]:
             raise PermissionError("Cannot traverse undiscovered secret door")
+        first_visit = ex["target_id"] is None
         if ex["target_id"] is None:
-            node = self._generate_node(cur, exit_index, rng, treasure_rng, ruleset, deck)
+            node = self._generate_node(cur, ex, rng_bank, ruleset)
         else:
             node = self.nodes[ex["target_id"]]
-        node.visited = True
-        self.current_node_id = node.node_id
-        return node
+            first_visit = not node.visited
+        self.enter_node(node, deck)
+        return node, first_visit
 
-    def pregen_for_info_spell(
-        self,
-        rng: DiceStream,
-        treasure_rng: DiceStream,
-        ruleset: Ruleset,
-        deck: SealedDeck | None = None,
-    ) -> list[str]:
-        """Pre-generate unvisited exits adjacent to current node (without marking visited) for ESP/Locate."""
+    def pregen_for_info_spell(self, rng_bank: RngBank, ruleset: Ruleset) -> list[str]:
+        """Pre-generate unvisited exits WITHOUT visiting or triggering SealedDeck reveals."""
         cur = self.current_node()
         created: list[str] = []
-        for idx, ex in enumerate(cur.exits):
-            if ex["target_id"] is None:
-                node = self._generate_node(cur, idx, rng, treasure_rng, ruleset, deck)
+        for ex in cur.exits:
+            if ex["target_id"] is None and (not ex["is_secret"] or ex["secret_found"]):
+                node = self._generate_node(cur, ex, rng_bank, ruleset)
                 created.append(node.node_id)
         return created
 
 
-def render_ascii_map(graph: DungeonGraph, include_unvisited: bool = False) -> str:
-    shown = [n for n in graph.nodes.values() if n.visited or include_unvisited]
+def render_ascii_map(graph: DungeonGraph, depth: int | None = None, include_unvisited: bool = False) -> str:
+    target_depth = graph.current_node().depth if depth is None else int(depth)
+    shown = [n for n in graph.nodes.values() if n.depth == target_depth and (n.visited or include_unvisited)]
     if not shown:
         return "(empty)"
     xs = [n.x for n in shown]
@@ -321,7 +589,7 @@ def render_ascii_map(graph: DungeonGraph, include_unvisited: bool = False) -> st
                 cells.append(" . ")
             elif node.node_id == graph.current_node_id:
                 cells.append("[*]")
-            elif node.kind == "chamber":
+            elif node.kind in ("chamber", "cave"):
                 cells.append("[C]")
             elif node.kind == "stairs":
                 cells.append("[S]")

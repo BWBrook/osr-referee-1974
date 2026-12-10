@@ -40,7 +40,10 @@
     "holy_water": {"cost_gp": 25, "weight_cn": 30},
     "mirror_steel": {"cost_gp": 5, "weight_cn": 20},
     "wooden_cross": {"cost_gp": 2, "weight_cn": 20},
-    "silver_cross": {"cost_gp": 25, "weight_cn": 20}
+    "silver_cross": {"cost_gp": 25, "weight_cn": 20},
+    "arrows_20": {"cost_gp": 5, "weight_cn": 30, "ammo": 20},
+    "quarrels_30": {"cost_gp": 5, "weight_cn": 30, "ammo": 30},
+    "silver_dagger": {"cost_gp": 30, "weight_cn": 20, "weapon_id": "dagger", "silver": true}
   },
   "light_sources": {
     "torch": {"turns": 6, "radius_ft": 30},
@@ -59,8 +62,14 @@
     "force_door_d6_max": 2,
     "listen_door_d6_max_human": 1,
     "listen_door_d6_max_demihuman": 2,
-    "search_secret_d6_max_default": 1,
-    "search_secret_d6_max_elf": 2,
+    "search_secret_d6_max_default": 2,
+    "search_secret_d6_max_elf": 4,
+    "darkness_attack_penalty": -4,
+    "darkness_blocks_mapping": true,
+    "pursuit_sight_ft": 90,
+    "pursuit_evade_d6_max": 2,
+    "pursuit_distraction_d6_max": 3,
+    "extended_melee_noise_round": 3,
     "natural_heal_delay_days": 1,
     "natural_heal_hp_per_day": 1
   }

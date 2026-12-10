@@ -14,3 +14,6 @@ dependencies = []
 
 [tool.setuptools.packages.find]
 include = ["osr_referee*"]
+
+[tool.setuptools.package-data]
+osr_referee = ["rules/*.toml", "rules/*.json"]

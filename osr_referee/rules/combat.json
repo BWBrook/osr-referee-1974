@@ -13,13 +13,16 @@
       {"min_level": 5, "max_level": 8, "ac": {"2": 15, "3": 14, "4": 13, "5": 12, "6": 11, "7": 10, "8": 9, "9": 8}},
       {"min_level": 9, "max_level": 12, "ac": {"2": 12, "3": 11, "4": 10, "5": 9, "6": 8, "7": 7, "8": 6, "9": 5}},
       {"min_level": 13, "max_level": 16, "ac": {"2": 10, "3": 9, "4": 8, "5": 7, "6": 6, "7": 5, "8": 4, "9": 3}},
-      {"min_level": 17, "max_level": 99, "ac": {"2": 8, "3": 7, "4": 6, "5": 5, "6": 4, "7": 3, "8": 2, "9": 1}}
+      {"min_level": 17, "max_level": 20, "ac": {"2": 8, "3": 7, "4": 6, "5": 5, "6": 4, "7": 3, "8": 2, "9": 1}},
+      {"min_level": 21, "max_level": 99, "ac": {"2": 5, "3": 4, "4": 3, "5": 2, "6": 1, "7": 1, "8": 1, "9": 1}}
     ],
     "magic_user": [
       {"min_level": 1, "max_level": 5, "ac": {"2": 17, "3": 16, "4": 15, "5": 14, "6": 13, "7": 12, "8": 11, "9": 10}},
       {"min_level": 6, "max_level": 10, "ac": {"2": 15, "3": 14, "4": 13, "5": 12, "6": 11, "7": 10, "8": 9, "9": 8}},
       {"min_level": 11, "max_level": 15, "ac": {"2": 12, "3": 11, "4": 10, "5": 9, "6": 8, "7": 7, "8": 6, "9": 5}},
-      {"min_level": 16, "max_level": 99, "ac": {"2": 10, "3": 9, "4": 8, "5": 7, "6": 6, "7": 5, "8": 4, "9": 3}}
+      {"min_level": 16, "max_level": 20, "ac": {"2": 10, "3": 9, "4": 8, "5": 7, "6": 6, "7": 5, "8": 4, "9": 3}},
+      {"min_level": 21, "max_level": 25, "ac": {"2": 8, "3": 7, "4": 6, "5": 5, "6": 4, "7": 3, "8": 2, "9": 1}},
+      {"min_level": 26, "max_level": 99, "ac": {"2": 5, "3": 4, "4": 3, "5": 2, "6": 1, "7": 1, "8": 1, "9": 1}}
     ],
     "monster": [
       {"min_hd": 0.0, "max_hd": 1.0, "min_pip": -99, "max_pip": 0, "ac": {"2": 17, "3": 16, "4": 15, "5": 14, "6": 13, "7": 12, "8": 11, "9": 10}},
@@ -56,8 +59,8 @@
     "two_handed_sword": {"name": "Two-Handed Sword", "weapon_class": 10, "cost_gp": 15, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": 1, "shield_only": 1, "leather": 1, "leather_shield": 1, "chain": 2, "chain_shield": 2, "plate": 1, "plate_shield": 0, "mount": 1, "mount_barded": -1}, "prone_zero_armors": []},
     "lance": {"name": "Mounted Lance", "weapon_class": 11, "cost_gp": 4, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": 2, "shield_only": 2, "leather": 2, "leather_shield": 2, "chain": 1, "chain_shield": 0, "plate": -1, "plate_shield": -2, "mount": 2, "mount_barded": 0}, "prone_zero_armors": []},
     "pike": {"name": "Pike", "weapon_class": 12, "cost_gp": 5, "weight_cn": 150, "damage": "1d6", "mods": {"no_armor": -1, "shield_only": -1, "leather": -1, "leather_shield": -1, "chain": -1, "chain_shield": -1, "plate": -2, "plate_shield": -3, "mount": 2, "mount_barded": 0}, "prone_zero_armors": []},
-    "staff": {"name": "Staff", "weapon_class": 4, "cost_gp": 1, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -1, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -1, "mount_barded": -3}, "prone_zero_armors": []},
-    "club": {"name": "Club", "weapon_class": 2, "cost_gp": 1, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -2, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -2, "mount_barded": -4}, "prone_zero_armors": []}
+    "staff": {"name": "Staff", "origin": "authored_extension", "weapon_class": 4, "cost_gp": 1, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -1, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -1, "mount_barded": -3}, "prone_zero_armors": []},
+    "club": {"name": "Club", "origin": "authored_extension", "weapon_class": 2, "cost_gp": 1, "weight_cn": 50, "damage": "1d6", "mods": {"no_armor": 0, "shield_only": -1, "leather": -1, "leather_shield": -2, "chain": -2, "chain_shield": -2, "plate": -3, "plate_shield": -4, "mount": -2, "mount_barded": -4}, "prone_zero_armors": []}
   },
   "missile_weapons": {
     "short_bow": {
@@ -121,13 +124,24 @@
     "spectre": ["N", "N", "N", "N", "11", "9", "7", "T"],
     "vampire": ["N", "N", "N", "N", "N", "11", "9", "7"]
   },
-  "reaction_2d6": [
+  "turn_undead_lockout_turns": 144,
+  "monster_reaction_2d6": [
+    {"min": 2, "max": 5, "outcome": "hostile"},
+    {"min": 6, "max": 8, "outcome": "uncertain"},
+    {"min": 9, "max": 12, "outcome": "positive"}
+  ],
+  "npc_reaction_2d6": [
     {"min": 2, "max": 2, "outcome": "attack_immediate"},
     {"min": 3, "max": 5, "outcome": "hostile"},
     {"min": 6, "max": 8, "outcome": "uncertain"},
     {"min": 9, "max": 11, "outcome": "agreeable"},
     {"min": 12, "max": 12, "outcome": "enthusiastic"}
   ],
+  "morale_2d6": {
+    "break_max": 7,
+    "hold_min": 8,
+    "triggers": ["first_casualty", "half_down", "leader_falls"]
+  },
   "weapon_class_rules": {
     "delta_ge_2_round1_first": true,
     "delta_le_neg2_round2plus_first": true,

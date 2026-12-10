@@ -1,5 +1,11 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "max_supported_depth": 4,
+  "entrance_room_d6": [
+    {"min": 1, "max": 2, "shape": "square", "width_ft": 30, "height_ft": 30, "exits": 2},
+    {"min": 3, "max": 4, "shape": "rectangle", "width_ft": 20, "height_ft": 40, "exits": 3},
+    {"min": 5, "max": 6, "shape": "square", "width_ft": 40, "height_ft": 40, "exits": 4}
+  ],
   "periodic_check_d20": [
     {"min": 1, "max": 1, "kind": "wandering_monster"},
     {"min": 2, "max": 2, "kind": "trap_trigger"},
@@ -74,12 +80,14 @@
   "stairs_d20": [
     {"min": 1, "max": 1, "delta_depth": -1, "chute_chance_in_6": 1, "description": "Ascends one depth toward a dead-end landing"},
     {"min": 2, "max": 2, "delta_depth": 2, "chute_chance_in_6": 1, "description": "Descends two depths into a steep gallery"},
-    {"min": 3, "max": 4, "delta_depth": -1, "chute_chance_in_6": 0, "description": "Narrow stone chimney rising one level"},
+    {"min": 3, "max": 3, "delta_depth": -1, "chute_chance_in_6": 0, "description": "Narrow stone chimney rising one level"},
+    {"min": 4, "max": 4, "delta_depth": -2, "chute_chance_in_6": 0, "description": "Narrow stone chimney rising two levels"},
     {"min": 5, "max": 5, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Shaft descending two depths"},
     {"min": 6, "max": 11, "delta_depth": 1, "chute_chance_in_6": 0, "description": "Trap-door stairwell down one level"},
     {"min": 12, "max": 13, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Trap-door stairwell down two levels"},
     {"min": 14, "max": 18, "delta_depth": 1, "chute_chance_in_6": 0, "description": "Broad steps descending one depth"},
-    {"min": 19, "max": 20, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Winding stairs down two depths"}
+    {"min": 19, "max": 19, "delta_depth": 2, "chute_chance_in_6": 0, "description": "Winding stairs down two depths"},
+    {"min": 20, "max": 20, "delta_depth": 3, "chute_chance_in_6": 0, "description": "Deep spiraling steps down three depths"}
   ],
   "traps_d20": [
     {"min": 1, "max": 5, "kind": "secret_door", "hazard": null, "damage": null},
@@ -88,7 +96,7 @@
     {"min": 9, "max": 11, "kind": "descending_lift_room", "hazard": null, "damage": null},
     {"min": 12, "max": 14, "kind": "sliding_stone_block", "hazard": "falling_block", "damage": "1d6"},
     {"min": 15, "max": 16, "kind": "dart_volley", "hazard": "poison_arrow", "damage": "1d6"},
-    {"min": 17, "max": 18, "kind": "gas_vent", "hazard": "lethal_gas", "damage": "0"},
+    {"min": 17, "max": 18, "kind": "gas_vent", "hazard": "gas_roll", "damage": "0"},
     {"min": 19, "max": 19, "kind": "spear_trap", "hazard": "poison_spear", "damage": "1d6"},
     {"min": 20, "max": 20, "kind": "sealed_envelope", "hazard": null, "damage": null}
   ],
@@ -100,10 +108,43 @@
     {"min": 10, "max": 11, "effect": "euphoria_plus1_attack_short", "hazard": null},
     {"min": 12, "max": 12, "effect": "lethal_fumes", "hazard": "lethal_gas"}
   ],
+  "caves_d12": [
+    {"min": 1, "max": 1, "width_ft": 50, "height_ft": 70, "check_pool": false, "check_lake": false},
+    {"min": 2, "max": 4, "width_ft": 40, "height_ft": 50, "check_pool": false, "check_lake": false},
+    {"min": 5, "max": 5, "width_ft": 60, "height_ft": 60, "check_pool": false, "check_lake": false},
+    {"min": 6, "max": 6, "width_ft": 80, "height_ft": 90, "check_pool": true, "check_lake": false},
+    {"min": 7, "max": 9, "width_ft": 90, "height_ft": 120, "check_pool": true, "check_lake": false},
+    {"min": 10, "max": 10, "width_ft": 120, "height_ft": 150, "check_pool": false, "check_lake": false},
+    {"min": 11, "max": 11, "width_ft": 150, "height_ft": 200, "check_pool": true, "check_lake": false},
+    {"min": 12, "max": 12, "width_ft": 250, "height_ft": 300, "check_pool": false, "check_lake": true}
+  ],
+  "lakes_pools_d12": [
+    {"min": 1, "max": 5, "kind": "dry", "has_monster": false, "has_treasure": false, "magic": false},
+    {"min": 6, "max": 7, "kind": "pool", "has_monster": false, "has_treasure": false, "magic": false},
+    {"min": 8, "max": 9, "kind": "pool", "has_monster": true, "has_treasure": false, "magic": false},
+    {"min": 10, "max": 11, "kind": "pool", "has_monster": true, "has_treasure": true, "magic": false},
+    {"min": 12, "max": 12, "kind": "magic_pool", "has_monster": false, "has_treasure": false, "magic": true}
+  ],
+  "magic_pools_d12": [
+    {"min": 1, "max": 3, "effect": "transmute_gold_or_lead"},
+    {"min": 4, "max": 6, "effect": "shift_random_ability_by_1"},
+    {"min": 7, "max": 9, "effect": "speaking_oracle_wish_hint"},
+    {"min": 10, "max": 11, "effect": "heal_full_wounds"},
+    {"min": 12, "max": 12, "effect": "teleport_adjacent_depth"}
+  ],
   "treasure_by_depth": [
-    {"min_depth": 1, "max_depth": 1, "sp_dice": "1d6", "sp_mult": 100, "gp_dice": "1d6", "gp_mult": 10, "gems_d12_max": 1, "gems_dice": "1d6", "magic_d12_max": 1},
-    {"min_depth": 2, "max_depth": 3, "sp_dice": "1d12", "sp_mult": 100, "gp_dice": "1d6", "gp_mult": 100, "gems_d12_max": 2, "gems_dice": "1d6", "magic_d12_max": 1},
-    {"min_depth": 4, "max_depth": 5, "sp_dice": "1d6", "sp_mult": 1000, "gp_dice": "1d6", "gp_mult": 200, "gems_d12_max": 4, "gems_dice": "1d6", "magic_d12_max": 2},
-    {"min_depth": 6, "max_depth": 7, "sp_dice": "1d6", "sp_mult": 2000, "gp_dice": "1d6", "gp_mult": 500, "gems_d12_max": 6, "gems_dice": "1d6", "magic_d12_max": 3}
+    {"min_depth": 1, "max_depth": 1, "sp_dice": "1d6", "sp_mult": 100, "gp_presence_pct": 50, "gp_dice": "1d6", "gp_mult": 10, "gems_d20_max": 1, "gems_dice": "1d6", "magic_d20_max": 1},
+    {"min_depth": 2, "max_depth": 3, "sp_dice": "1d12", "sp_mult": 100, "gp_presence_pct": 50, "gp_dice": "1d6", "gp_mult": 100, "gems_d20_max": 2, "gems_dice": "1d6", "magic_d20_max": 1},
+    {"min_depth": 4, "max_depth": 5, "sp_dice": "1d6", "sp_mult": 1000, "gp_presence_pct": 50, "gp_dice": "1d6", "gp_mult": 200, "gems_d20_max": 4, "gems_dice": "1d6", "magic_d20_max": 2},
+    {"min_depth": 6, "max_depth": 7, "sp_dice": "1d6", "sp_mult": 2000, "gp_presence_pct": 50, "gp_dice": "1d6", "gp_mult": 500, "gems_d20_max": 6, "gems_dice": "1d6", "magic_d20_max": 3}
+  ],
+  "starter_magic_items": [
+    "potion_healing",
+    "potion_invisibility",
+    "scroll_sleep",
+    "scroll_cure_light_wounds",
+    "dagger_plus_1",
+    "sword_plus_1",
+    "ring_protection_1"
   ]
 }

@@ -3,7 +3,7 @@
 ## Project Licences
 
 - **Software code** (`osr_referee/`, `scripts/`, `tests/`): [MIT Licence](LICENSE).
-- **Original rules prose, protocols, schemas, authored fauna, oracle tables, and documentation** (`rules/`, `protocol/`, `README.md`): [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSE-CONTENT).
+- **Original rules prose, protocols, schemas, authored fauna, oracle tables, and documentation** (`osr_referee/rules/`, `protocol/`, `README.md`): [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSE-CONTENT).
 
 ## Scope of Re-Expression & Clean Vocabulary Notice
 

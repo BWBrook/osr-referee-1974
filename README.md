@@ -1,18 +1,17 @@
 # osr-referee-1974
 
-> **Status:** Work in progress (`v0.1.0`). Low-level deterministic primitives and numeric lookup tables are verified; the session layer, bidirectional dungeon graph, unified combat state machine, and spell engine are undergoing Tranche 2 rework following independent cross-lab audits before live solo playtesting.
+> **Status:** Active Tranche 2.2 engine build (`v0.2.0`). Bidirectional dungeon graph, unified `combat_round` state machine (symmetric Weapon Class tempo + parry/breakage/counter-strike, Fighting-Man Level-1 sweeps, monster specials, dungeon pursuit), L1–3 Vancian spells, atomic JSONL ledger replay, and CLI are implemented ahead of live solo AI playtesting.
 
 An **AI-Referee-native 1974 0e OSR dungeon engine**, structured rules core, hash-committed sealed-envelope deck, and deterministic procedural oracle suite written in **zero-dependency Python 3.11+**.
 
-Rather than asking an LLM to remember or invent tabletop arithmetic, `osr-referee-1974` confines the AI Referee to interpreting natural-language intent, calling `RefereeSession.dispatch(...)`, and narrating verified outcomes from `player_view()`.
+Rather than asking an LLM to remember or invent tabletop arithmetic, `osr-referee-1974` confines the AI Referee to interpreting natural-language intent, calling `RefereeSession.dispatch(...)` (or `python3 -m osr_referee`), and narrating verified outcomes from `player_view()`.
 
 ## Architecture Highlights
 
-- **Strict rule registry (`R-001`–`R-040`)** in [`rules/ruleset.toml`](rules/ruleset.toml) backed by seven self-contained JSON tables under `rules/`.
-- **Weapon Class tempo + Weapon-vs-Armor tables:** Melee helpers and data tables encode Weapon Class speed/reach priority alongside armor modifiers and natural-20 hit floors (full symmetric exchange and parry resolution are part of the active Tranche 2 rework).
-- **Deterministic domain-isolated PRNG (`RngBank`):** Independent SHA-256 counter streams for `combat`, `dungeon`, `oracle`, `treasure`, and `world` isolate domain randomness.
-- **Hash-chained idempotent `Ledger`:** Commands log SHA-256 linked events; `audit_session()` verifies chain integrity, turn monotonicity, and oracle bias skew.
-- **Sealed mystery deck (`SealedDeck`) & Pre-committed Oracle:** Mystery cards use salted SHA-256 commitments gated on `contents == 18` or `trap == 20`; Oracle queries enforce pre-declared likelihoods, rationale, beneficiary, and duplicate `fact_key` blocking.
+- **Strict rule registry (`R-001`–`R-040`)** packaged in [`osr_referee/rules/ruleset.toml`](osr_referee/rules/ruleset.toml) with seven self-contained JSON tables inside `osr_referee/rules/` (bundled via `importlib.resources`).
+- **Symmetric Combat State Machine (`combat_round`):** Pairs declared PC intents (`melee`, `missile`, `spell`, `turn`, `parry`, `flee`) with engine-resolved Weapon Class tempo (`2x`/`3x` flurries, Round 1 vs Round 2+ first strike, parry breakage and counter-strikes), Fighting-Man sweeps on the L1 row, Weapon-vs-Armor (worn armor only; `+3` Halfling missile bonus), Table 2.13 morale, and wired monster specials.
+- **Bidirectional Collision-Safe Dungeon & SealedDeck:** Rolled entrance hall, reciprocal return exits, depth-capped stairs (`<= 4`), cave/pool tables, room traps/treasure as explicit room state, per-edge deterministic streams, and salted SHA-256 `SealedDeck` commitments revealed strictly upon physical entry (`contents_18` / `trap_20`).
+- **Atomic Ledger, Replay & CLI:** Every command is deep-copied and snapshot-protected (`dispatch` failures never mutate state or RNG); `session_init` binds seed, rules hash, party, and deck commitments for exact `replay_from_ledger()`.
 - **Pure standard library:** Zero PyPI runtime dependencies.
 
 ## Quickstart
@@ -25,33 +24,20 @@ python3 scripts/verify_all.py
 python3 scripts/check_hygiene.py
 ```
 
-### Minimal Python Session
+### CLI Session Workflow
 
-```python
-from osr_referee import RefereeSession, audit_session
-
-session = RefereeSession(master_seed="expedition-01")
-session.dispatch("c1", "add_retainer", {"retainer_id": "ret_1", "name": "Bram", "free_starter": True})
-step = session.dispatch("c2", "move_step", {"exit_index": 0})
-oracle = session.dispatch(
-    "c3",
-    "oracle_yes_no",
-    {
-        "question": "Are torch brackets still dry enough to light?",
-        "likelihood": "likely",
-        "reason": "Near upper dry gallery stairs",
-        "beneficiary": "party",
-        "fact_key": "n001_brackets_dry",
-    },
-)
-print(session.player_view()["ascii_map"])
-print(audit_session(session.ledger))
+```bash
+python3 -m osr_referee init --seed delve-01 --ledger /tmp/delve.jsonl
+python3 -m osr_referee dispatch --ledger /tmp/delve.jsonl --command-id c1 --action buy_gear --params '{"item_id":"torches_6","qty":1}'
+python3 -m osr_referee dispatch --ledger /tmp/delve.jsonl --command-id c2 --action enter_dungeon
+python3 -m osr_referee view --ledger /tmp/delve.jsonl
+python3 -m osr_referee audit --ledger /tmp/delve.jsonl
 ```
 
 ## Documentation & Links
 
-- [Referee Protocol Contract](protocol/REFEREE-PROTOCOL.md)
-- [Structured Rule Registry](rules/ruleset.toml)
+- [Referee Operating Procedure](protocol/REFEREE-PROTOCOL.md)
+- [Structured Rule Registry](osr_referee/rules/ruleset.toml)
 - [Attribution & Licensing Notice](ATTRIBUTION.md)
 - [Citation Metadata](CITATION.cff)
 
@@ -64,4 +50,4 @@ Directed and reviewed by **Barry W. Brook** (University of Tasmania) with indepe
 ## Licence
 
 - **Code (`osr_referee/`, `scripts/`, `tests/`):** [MIT Licence](LICENSE).
-- **Rules data, protocol specifications, and documentation (`rules/`, `protocol/`, `README.md`):** [CC BY-SA 4.0](LICENSE-CONTENT). See [ATTRIBUTION.md](ATTRIBUTION.md) for open-gaming terminology alignment.
+- **Rules data, protocol specifications, and documentation (`osr_referee/rules/`, `protocol/`, `README.md`):** [CC BY-SA 4.0](LICENSE-CONTENT). See [ATTRIBUTION.md](ATTRIBUTION.md) for details.

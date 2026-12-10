@@ -4,16 +4,19 @@ from .dice import DiceSpec, DiceStream, RngBank, parse_dice, roll_dice
 from .dungeon import DungeonGraph, SealedDeck, render_ascii_map
 from .exploration import TurnState
 from .ledger import Event, Ledger
-from .oracle import Oracle
-from .party import Actor, Party, build_starter_actor
-from .protocol import RefereeSession, audit_session, replay
+from .oracle import DuplicateFactKeyError, Oracle
+from .party import Actor, Container, Party, build_starter_actor
+from .protocol import RefereeSession, audit_session, replay, replay_from_ledger
 from .rules import Ruleset
+from .spells import prepare_spells, resolve_spell_cast
 
 __all__ = [
     "Actor",
+    "Container",
     "DiceSpec",
     "DiceStream",
     "DungeonGraph",
+    "DuplicateFactKeyError",
     "Event",
     "Ledger",
     "Oracle",
@@ -26,7 +29,10 @@ __all__ = [
     "audit_session",
     "build_starter_actor",
     "parse_dice",
+    "prepare_spells",
     "render_ascii_map",
     "replay",
+    "replay_from_ledger",
+    "resolve_spell_cast",
     "roll_dice",
 ]

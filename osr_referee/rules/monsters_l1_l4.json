@@ -1,0 +1,1916 @@
+{
+  "version": "0.2.0",
+  "depth_to_tier_d6": {
+    "1": [
+      1,
+      1,
+      2,
+      2,
+      3,
+      4
+    ],
+    "2": [
+      1,
+      2,
+      3,
+      3,
+      4,
+      4
+    ],
+    "3": [
+      2,
+      3,
+      4,
+      4,
+      4,
+      4
+    ],
+    "4": [
+      3,
+      4,
+      4,
+      4,
+      4,
+      4
+    ]
+  },
+  "tier_tables": {
+    "1": [
+      "kobold",
+      "goblin",
+      "skeleton",
+      "orc",
+      "giant_rat",
+      "centipede",
+      "bandit",
+      "giant_spider",
+      "blind_cave_newt",
+      "torch_moth"
+    ],
+    "2": [
+      "hobgoblin",
+      "zombie",
+      "giant_lizard",
+      "npc_warrior",
+      "npc_conjurer",
+      "gnoll",
+      "bog_stalker",
+      "ghoul",
+      "berserker",
+      "npc_theurgist",
+      "crypt_beetle",
+      "mud_leech",
+      "echo_bat",
+      "slate_centipede"
+    ],
+    "3": [
+      "wight",
+      "npc_hero",
+      "giant_hog",
+      "giant_ant",
+      "ochre_jelly",
+      "npc_thaumaturgist",
+      "npc_swashbuckler",
+      "npc_magician",
+      "giant_snake",
+      "giant_weasel",
+      "fungal_crawler",
+      "iron_spider",
+      "chasm_toad"
+    ],
+    "4": [
+      "wraith",
+      "ogre",
+      "npc_evil_priest",
+      "npc_myrmidon",
+      "giant_beetle",
+      "giant_scorpion",
+      "lycanthrope",
+      "gargoyle",
+      "white_ape",
+      "npc_enchanter",
+      "gravel_lurker",
+      "spore_hulk",
+      "lantern_wisp"
+    ]
+  },
+  "dungeon_group_scaling": {
+    "tier_1_2_default_dice": "1d4+1",
+    "tier_3_4_default_dice": "1d3",
+    "max_room_multiplier": 1
+  },
+  "monsters": {
+    "kobold": {
+      "name": "Kobold",
+      "tier": 1,
+      "hd_dice": 0.5,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 7,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 6,
+      "alignment": "chaos",
+      "dungeon_appearing": "2d4",
+      "lair_pct": 50,
+      "treasure": "individual_gp",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "leather",
+      "weapon_loadout": [
+        [
+          "spear",
+          0.5
+        ],
+        [
+          "dagger",
+          0.3
+        ],
+        [
+          "hand_axe",
+          0.2
+        ]
+      ],
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Small scaly tunnel-dwellers carrying strapped leather armor and rusted spears.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 12
+    },
+    "goblin": {
+      "name": "Goblin",
+      "tier": 1,
+      "hd_dice": 1,
+      "hd_pip": -1,
+      "min_hp": 1,
+      "ac": 6,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 7,
+      "alignment": "chaos",
+      "dungeon_appearing": "2d4",
+      "lair_pct": 50,
+      "treasure": "individual_gp",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "leather_shield",
+      "weapon_loadout": [
+        [
+          "hand_axe",
+          0.4
+        ],
+        [
+          "spear",
+          0.3
+        ],
+        [
+          "sword",
+          0.3
+        ]
+      ],
+      "special": [
+        "sunlight_penalty"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Stooped, sharp-eyed subterranean raiders in patched leather bearing axes or spears.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 25
+    },
+    "skeleton": {
+      "name": "Skeleton",
+      "tier": 1,
+      "hd_dice": 0.5,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 7,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 12,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d6+1",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "M",
+      "sweep_eligible": true,
+      "undead": true,
+      "armor_type": "leather",
+      "weapon_loadout": [
+        [
+          "sword",
+          0.5
+        ],
+        [
+          "spear",
+          0.3
+        ],
+        [
+          "club",
+          0.2
+        ]
+      ],
+      "special": [
+        "undead",
+        "mindless_no_morale"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": true,
+      "observable_clue": "Dry yellow bones bound in brittle harness, advancing without breath or fear.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 12
+    },
+    "orc": {
+      "name": "Orc",
+      "tier": 1,
+      "hd_dice": 1,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 6,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 8,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d6+1",
+      "lair_pct": 50,
+      "treasure": "D",
+      "size_tier": "M",
+      "sweep_eligible": true,
+      "armor_type": "leather_shield",
+      "weapon_loadout": [
+        [
+          "battle_axe",
+          0.4
+        ],
+        [
+          "spear",
+          0.3
+        ],
+        [
+          "sword",
+          0.3
+        ]
+      ],
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Broad-shouldered cave fighters wearing hide armor, iron shields, and notched axes.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 25
+    },
+    "giant_rat": {
+      "name": "Giant Rat",
+      "tier": 1,
+      "hd_dice": 0.5,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 7,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d3",
+      "morale": 6,
+      "alignment": "neutral",
+      "dungeon_appearing": "2d4",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "leather",
+      "weapon_loadout": null,
+      "special": [
+        "disease_5pct_on_hit"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Hound-sized sewer rodents with filthy incisors and matted gray pelts.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 12
+    },
+    "centipede": {
+      "name": "Giant Centipede",
+      "tier": 1,
+      "hd_dice": 0.5,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 9,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d2",
+      "morale": 7,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d6",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "no_armor",
+      "weapon_loadout": null,
+      "special": [
+        "poison_save_plus_4"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Foot-long chitinous crawlers glistening with acrid venom along dozens of legs.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 32
+    },
+    "bandit": {
+      "name": "Bandit",
+      "tier": 1,
+      "hd_dice": 1,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 7,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 7,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d6+2",
+      "lair_pct": 25,
+      "treasure": "A_scaled",
+      "size_tier": "M",
+      "sweep_eligible": true,
+      "armor_type": "leather",
+      "weapon_loadout": [
+        [
+          "sword",
+          0.5
+        ],
+        [
+          "spear",
+          0.3
+        ],
+        [
+          "dagger",
+          0.2
+        ]
+      ],
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Desperate cutthroats in scuffed leather coats keeping drawn blades ready.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 25
+    },
+    "giant_spider": {
+      "name": "Giant Spider",
+      "tier": 1,
+      "hd_dice": 1,
+      "hd_pip": 1,
+      "min_hp": 2,
+      "ac": 8,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 7,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4",
+      "lair_pct": 50,
+      "treasure": "none",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "shield_only",
+      "weapon_loadout": null,
+      "special": [
+        "poison_save",
+        "web_ambush"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Dog-sized dark-spinnerets poised silently along taut ceiling silk.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 55
+    },
+    "hobgoblin": {
+      "name": "Hobgoblin",
+      "tier": 2,
+      "hd_dice": 1,
+      "hd_pip": 1,
+      "min_hp": 2,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 9,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d6",
+      "lair_pct": 30,
+      "treasure": "D",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": [
+        [
+          "morning_star",
+          0.3
+        ],
+        [
+          "sword",
+          0.4
+        ],
+        [
+          "flail",
+          0.3
+        ]
+      ],
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Disciplined, tall armored infantry marching in lockstep chain mail.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 35
+    },
+    "zombie": {
+      "name": "Zombie",
+      "tier": 2,
+      "hd_dice": 1,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 7,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 12,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d6",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "M",
+      "sweep_eligible": true,
+      "undead": true,
+      "armor_type": "leather",
+      "weapon_loadout": null,
+      "special": [
+        "undead",
+        "mindless_no_morale",
+        "strikes_last"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": true,
+      "observable_clue": "Slack-jawed corpses shuffling sluggishly; clumsy and late to strike, yet tireless.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 25
+    },
+    "giant_lizard": {
+      "name": "Giant Subterranean Lizard",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 5,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d6+1",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 20,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Armored subterranean reptiles low to the flagstones, jaws dripping saliva.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 2
+      },
+      "xp_value": 50
+    },
+    "gnoll": {
+      "name": "Gnoll",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 8,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d4+1",
+      "lair_pct": 30,
+      "treasure": "D",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": [
+        [
+          "battle_axe",
+          0.4
+        ],
+        [
+          "flail",
+          0.3
+        ],
+        [
+          "halberd",
+          0.3
+        ]
+      ],
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Towering hyena-snouted warriors clad in chain armor with heavy polearms or flails.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 2
+      },
+      "xp_value": 50
+    },
+    "bog_stalker": {
+      "name": "Bog Stalker",
+      "tier": 2,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 6,
+      "move_in": 12,
+      "attacks": 2,
+      "damage": "1d4",
+      "morale": 9,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 20,
+      "treasure": "C",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "leather_shield",
+      "weapon_loadout": null,
+      "special": [
+        "paralysis_touch",
+        "regenerates_1hp_round"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Hunched mottled stalker smelling of mire rot, claws twitching as wounds knit shut.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 95
+    },
+    "ghoul": {
+      "name": "Ghoul",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 6,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 9,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d4",
+      "lair_pct": 20,
+      "treasure": "B",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "undead": true,
+      "armor_type": "leather_shield",
+      "weapon_loadout": null,
+      "special": [
+        "undead",
+        "paralysis_touch_except_elves"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Crouched grave-eaters reeking of carrion whose paralytic claws freeze flesh.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 2
+      },
+      "xp_value": 70
+    },
+    "berserker": {
+      "name": "Berserker",
+      "tier": 2,
+      "hd_dice": 1,
+      "hd_pip": 1,
+      "min_hp": 2,
+      "ac": 7,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d6+1",
+      "morale": 11,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4+1",
+      "lair_pct": 25,
+      "treasure": "B",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "leather",
+      "weapon_loadout": [
+        [
+          "battle_axe",
+          0.5
+        ],
+        [
+          "two_handed_sword",
+          0.3
+        ],
+        [
+          "hand_axe",
+          0.2
+        ]
+      ],
+      "special": [
+        "plus2_vs_normal_men"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Wild-eyed northern raiders frothing behind wooden shields and heavy axes.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 35
+    },
+    "wight": {
+      "name": "Wight",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 11,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 60,
+      "treasure": "B",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "undead": true,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [
+        "undead",
+        "energy_drain_1_level",
+        "silver_or_magic_only"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Tomb-cold barrow dead whose chill touch drains life force and turns aside plain steel.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 95
+    },
+    "giant_hog": {
+      "name": "Giant Boar",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 1,
+      "min_hp": 4,
+      "ac": 7,
+      "move_in": 15,
+      "attacks": 1,
+      "damage": "2d4",
+      "morale": 9,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "leather",
+      "weapon_loadout": null,
+      "special": [
+        "fights_below_zero_1_round"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Tusked subterranean boars snorting fury, refusing to drop on a mere mortal wound.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 85
+    },
+    "giant_ant": {
+      "name": "Giant Ant",
+      "tier": 3,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 3,
+      "move_in": 18,
+      "attacks": 1,
+      "damage": "2d4",
+      "morale": 7,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4",
+      "lair_pct": 40,
+      "treasure": "special_gold",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "plate",
+      "weapon_loadout": null,
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Iron-shelled worker and soldier ants clacking mandibles in formation.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 100
+    },
+    "ochre_jelly": {
+      "name": "Ochre Jelly",
+      "tier": 3,
+      "hd_dice": 5,
+      "hd_pip": 0,
+      "min_hp": 5,
+      "ac": 8,
+      "move_in": 3,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 12,
+      "alignment": "neutral",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "shield_only",
+      "weapon_loadout": null,
+      "special": [
+        "splits_on_weapon_or_lightning",
+        "mindless_no_morale"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": true,
+      "observable_clue": "Heaving amber ooze seeping across cracks; iron blades merely split it into twin blobs.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 5
+      },
+      "xp_value": 145
+    },
+    "giant_snake": {
+      "name": "Giant Viper",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 10,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [
+        "poison_save"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Thick-coiled pit vipers with hooded fangs poised to strike.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 95
+    },
+    "giant_weasel": {
+      "name": "Giant Weasel",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 1,
+      "min_hp": 4,
+      "ac": 6,
+      "move_in": 15,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 20,
+      "treasure": "C",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "leather_shield",
+      "weapon_loadout": null,
+      "special": [
+        "blood_drain_on_hit"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Sleek predatory tunnel-hunters smelling of blood, quick to clamp onto a throat.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 85
+    },
+    "wraith": {
+      "name": "Wraith",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 3,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 12,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 20,
+      "treasure": "E",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "undead": true,
+      "armor_type": "plate",
+      "weapon_loadout": null,
+      "special": [
+        "undead",
+        "energy_drain_1_level",
+        "silver_half_damage_magic_full"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Translucent shadow-wraiths draining vitality on contact; unharmed by plain iron.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 120
+    },
+    "ogre": {
+      "name": "Ogre",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 1,
+      "min_hp": 5,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6+2",
+      "morale": 10,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 30,
+      "treasure": "C_plus_1000gp",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": [
+        [
+          "club",
+          0.7
+        ],
+        [
+          "battle_axe",
+          0.3
+        ]
+      ],
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Eight-foot hulking brutes hefting massive clubs beside chain-mail belts.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 110
+    },
+    "giant_beetle": {
+      "name": "Giant Bombardier Beetle",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 3,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6+1",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "plate",
+      "weapon_loadout": null,
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Carapace-armored beetles venting sharp chemical haze from chitin seams.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 100
+    },
+    "giant_scorpion": {
+      "name": "Giant Scorpion",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 3,
+      "move_in": 15,
+      "attacks": 3,
+      "damage": "1d4",
+      "morale": 10,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 20,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "plate",
+      "weapon_loadout": null,
+      "special": [
+        "poison_sting_on_third_attack"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Plated arachnids raising twin pincers and a dripping tail stinger.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 120
+    },
+    "lycanthrope": {
+      "name": "Werewolf",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 5,
+      "move_in": 15,
+      "attacks": 1,
+      "damage": "1d6+1",
+      "morale": 9,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 15,
+      "treasure": "C",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [
+        "silver_or_magic_only",
+        "lycanthropy_if_half_hp_lost"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Lupine predators with uncanny bronze-toned eyes; only silver or magic bites deep.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 120
+    },
+    "gargoyle": {
+      "name": "Gargoyle",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 11,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 25,
+      "treasure": "C",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [
+        "magic_weapon_only"
+      ],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Horned stone-winged fiends crouching motionless until mundane blades rebound from their hide.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 120
+    },
+    "white_ape": {
+      "name": "White Cave Ape",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 6,
+      "move_in": 12,
+      "attacks": 2,
+      "damage": "1d6",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4",
+      "lair_pct": 10,
+      "treasure": "C",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "leather_shield",
+      "weapon_loadout": null,
+      "special": [],
+      "origin": "core_tier_1_4",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Albino subterranean apes pounding pale chests with heavy four-HD muscle.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 100
+    },
+    "npc_warrior": {
+      "name": "Rival Warrior",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 4,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 9,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain_shield",
+      "weapon_loadout": [
+        [
+          "sword",
+          0.5
+        ],
+        [
+          "flail",
+          0.3
+        ],
+        [
+          "spear",
+          0.2
+        ]
+      ],
+      "special": [
+        "npc_class:fighting_man:2"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Rival seasoned soldier in chain and shield sizing up the party.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 2
+      },
+      "xp_value": 50
+    },
+    "npc_conjurer": {
+      "name": "Rival Conjurer",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 9,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 8,
+      "alignment": "chaos",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "no_armor",
+      "weapon_loadout": [
+        [
+          "dagger",
+          0.7
+        ],
+        [
+          "staff",
+          0.3
+        ]
+      ],
+      "special": [
+        "npc_class:magic_user:3"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Rival robed arcane apprentice clutching a scroll case and dagger.",
+      "save_as": {
+        "class": "magic_user",
+        "level": 3
+      },
+      "xp_value": 50
+    },
+    "npc_theurgist": {
+      "name": "Rival Theurgist",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 1,
+      "min_hp": 3,
+      "ac": 9,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "no_armor",
+      "weapon_loadout": [
+        [
+          "dagger",
+          0.6
+        ],
+        [
+          "staff",
+          0.4
+        ]
+      ],
+      "special": [
+        "npc_class:magic_user:4"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Wandering spell-scholar wrapped in travel cloak and carrying an ash staff.",
+      "save_as": {
+        "class": "magic_user",
+        "level": 4
+      },
+      "xp_value": 60
+    },
+    "npc_hero": {
+      "name": "Wandering Champion",
+      "tier": 3,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 2,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 10,
+      "alignment": "neutral",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "plate_shield",
+      "weapon_loadout": [
+        [
+          "sword",
+          0.5
+        ],
+        [
+          "two_handed_sword",
+          0.3
+        ],
+        [
+          "morning_star",
+          0.2
+        ]
+      ],
+      "special": [
+        "npc_class:fighting_man:4"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Hardened veteran champion in polished plate armor and broad shield.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 100
+    },
+    "npc_thaumaturgist": {
+      "name": "Wandering Thaumaturgist",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 9,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "no_armor",
+      "weapon_loadout": [
+        [
+          "staff",
+          0.6
+        ],
+        [
+          "dagger",
+          0.4
+        ]
+      ],
+      "special": [
+        "npc_class:magic_user:5"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Experienced mage of the middle deeps surrounded by faint alchemical smoke.",
+      "save_as": {
+        "class": "magic_user",
+        "level": 5
+      },
+      "xp_value": 75
+    },
+    "npc_swashbuckler": {
+      "name": "Dungeon Swashbuckler",
+      "tier": 3,
+      "hd_dice": 5,
+      "hd_pip": 1,
+      "min_hp": 6,
+      "ac": 4,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 10,
+      "alignment": "neutral",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain_shield",
+      "weapon_loadout": [
+        [
+          "sword",
+          0.7
+        ],
+        [
+          "dagger",
+          0.3
+        ]
+      ],
+      "special": [
+        "npc_class:fighting_man:5"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Lithesome blade-duelist in oiled chain testing steel at the threshold.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 5
+      },
+      "xp_value": 135
+    },
+    "npc_magician": {
+      "name": "Dungeon Magician",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 1,
+      "min_hp": 4,
+      "ac": 9,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 8,
+      "alignment": "chaos",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "no_armor",
+      "weapon_loadout": [
+        [
+          "staff",
+          0.5
+        ],
+        [
+          "dagger",
+          0.5
+        ]
+      ],
+      "special": [
+        "npc_class:magic_user:6"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Sharp-eyed subterranean sorcerer wearing rune-stitched cuffs.",
+      "save_as": {
+        "class": "magic_user",
+        "level": 6
+      },
+      "xp_value": 85
+    },
+    "npc_evil_priest": {
+      "name": "Chaos Priest",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 3,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 10,
+      "alignment": "chaos",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "plate",
+      "weapon_loadout": [
+        [
+          "mace",
+          0.6
+        ],
+        [
+          "flail",
+          0.4
+        ]
+      ],
+      "special": [
+        "npc_class:cleric:4"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Chaos acolyte leader in plate armor hoisting a heavy iron mace.",
+      "save_as": {
+        "class": "cleric",
+        "level": 4
+      },
+      "xp_value": 100
+    },
+    "npc_myrmidon": {
+      "name": "Iron Myrmidon",
+      "tier": 4,
+      "hd_dice": 6,
+      "hd_pip": 0,
+      "min_hp": 6,
+      "ac": 2,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 11,
+      "alignment": "chaos",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "plate_shield",
+      "weapon_loadout": [
+        [
+          "two_handed_sword",
+          0.4
+        ],
+        [
+          "sword",
+          0.4
+        ],
+        [
+          "halberd",
+          0.2
+        ]
+      ],
+      "special": [
+        "npc_class:fighting_man:6"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Veteran mercenary captain armored head to foot in plate with heavy steel.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 6
+      },
+      "xp_value": 150
+    },
+    "npc_enchanter": {
+      "name": "Shadow Enchanter",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 9,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 9,
+      "alignment": "chaos",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "npc_gear",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "no_armor",
+      "weapon_loadout": [
+        [
+          "staff",
+          0.6
+        ],
+        [
+          "dagger",
+          0.4
+        ]
+      ],
+      "special": [
+        "npc_class:magic_user:7"
+      ],
+      "origin": "core_classed_npc",
+      "worn_armor": true,
+      "mindless": false,
+      "observable_clue": "Dangerous robed spellcaster flanked by cold blue torch-sparks.",
+      "save_as": {
+        "class": "magic_user",
+        "level": 7
+      },
+      "xp_value": 100
+    },
+    "blind_cave_newt": {
+      "name": "Blind Cave Newt",
+      "tier": 1,
+      "hd_dice": 0.5,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 8,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 6,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "shield_only",
+      "weapon_loadout": null,
+      "special": [
+        "tremorsense_no_surprise_in_water"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Pale eyeless amphibians rippling softly through ankle-deep seep water.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 12
+    },
+    "torch_moth": {
+      "name": "Lantern-Drinker Moth",
+      "tier": 1,
+      "hd_dice": 0.5,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 7,
+      "move_in": 15,
+      "attacks": 1,
+      "damage": "1d3",
+      "morale": 5,
+      "alignment": "neutral",
+      "dungeon_appearing": "2d3",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "leather",
+      "weapon_loadout": null,
+      "special": [
+        "flutters_at_torches_1_in_6_snuff"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Dust-winged moths swarming directly toward open flame and tallow oil.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 12
+    },
+    "crypt_beetle": {
+      "name": "Slate Carapace Beetle",
+      "tier": 2,
+      "hd_dice": 1,
+      "hd_pip": 1,
+      "min_hp": 2,
+      "ac": 4,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 9,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": false,
+      "armor_type": "chain_shield",
+      "weapon_loadout": null,
+      "special": [
+        "immune_acid"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Slate-blue tomb beetles impervious to corrosive pools.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 35
+    },
+    "mud_leech": {
+      "name": "Pool Mud-Leech",
+      "tier": 2,
+      "hd_dice": 1,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 8,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 7,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d4+1",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "shield_only",
+      "weapon_loadout": null,
+      "special": [
+        "attaches_auto_1d3_per_round"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Thick slick leeches clinging to wet cavern walls near floor puddles.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 25
+    },
+    "echo_bat": {
+      "name": "Shriek-Wing Bat",
+      "tier": 2,
+      "hd_dice": 1,
+      "hd_pip": 0,
+      "min_hp": 1,
+      "ac": 6,
+      "move_in": 18,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 6,
+      "alignment": "neutral",
+      "dungeon_appearing": "2d3",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "S",
+      "sweep_eligible": true,
+      "armor_type": "leather_shield",
+      "weapon_loadout": null,
+      "special": [
+        "loud_noise_wandering_check"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Shrieking blind bats whose piercing cries draw wandering hunters down the halls.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 1
+      },
+      "xp_value": 25
+    },
+    "slate_centipede": {
+      "name": "Armored Slate Centipede",
+      "tier": 2,
+      "hd_dice": 2,
+      "hd_pip": 0,
+      "min_hp": 2,
+      "ac": 5,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d4",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [
+        "poison_save"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Stone-gray armored myriapods curling sharply between flagstones.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 2
+      },
+      "xp_value": 70
+    },
+    "fungal_crawler": {
+      "name": "Blight Mycelium Crawler",
+      "tier": 3,
+      "hd_dice": 2,
+      "hd_pip": 1,
+      "min_hp": 3,
+      "ac": 7,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 9,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d3",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "M",
+      "sweep_eligible": false,
+      "armor_type": "leather",
+      "weapon_loadout": null,
+      "special": [
+        "spore_cloud_save_or_sleep"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Bulbous mycelium beasts puffing soporific spores along damp stone.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 2
+      },
+      "xp_value": 60
+    },
+    "iron_spider": {
+      "name": "Iron-Tooth Spinner",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 4,
+      "move_in": 12,
+      "attacks": 1,
+      "damage": "1d6+1",
+      "morale": 8,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 30,
+      "treasure": "B",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "chain_shield",
+      "weapon_loadout": null,
+      "special": [
+        "poison_save"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Long-legged cavern webbers with metallic fangs.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 95
+    },
+    "chasm_toad": {
+      "name": "Pale Chasm Toad",
+      "tier": 3,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 7,
+      "move_in": 9,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 7,
+      "alignment": "neutral",
+      "dungeon_appearing": "1d2",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "leather",
+      "weapon_loadout": null,
+      "special": [
+        "tongue_pull_15ft"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Bloat-throated pale amphibians flicking sticky tongues across dark gaps.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 75
+    },
+    "gravel_lurker": {
+      "name": "Rubble Mimic-Crab",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 0,
+      "min_hp": 4,
+      "ac": 3,
+      "move_in": 6,
+      "attacks": 2,
+      "damage": "1d6",
+      "morale": 10,
+      "alignment": "neutral",
+      "dungeon_appearing": "1",
+      "lair_pct": 40,
+      "treasure": "C",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "plate",
+      "weapon_loadout": null,
+      "special": [
+        "ambush_surprise_1_to_4"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Spotted stone-crab ambushers disguised perfectly among fallen rubble.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 100
+    },
+    "spore_hulk": {
+      "name": "Deep Spore Hulk",
+      "tier": 4,
+      "hd_dice": 4,
+      "hd_pip": 1,
+      "min_hp": 5,
+      "ac": 5,
+      "move_in": 6,
+      "attacks": 1,
+      "damage": "2d4",
+      "morale": 11,
+      "alignment": "neutral",
+      "dungeon_appearing": "1",
+      "lair_pct": 0,
+      "treasure": "none",
+      "size_tier": "L",
+      "sweep_eligible": false,
+      "armor_type": "chain",
+      "weapon_loadout": null,
+      "special": [
+        "death_spore_burst"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Lumbering fungal colossus ready to rupture in choking spores on death.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 4
+      },
+      "xp_value": 110
+    },
+    "lantern_wisp": {
+      "name": "Deep Lantern-Wisp",
+      "tier": 4,
+      "hd_dice": 3,
+      "hd_pip": 0,
+      "min_hp": 3,
+      "ac": 2,
+      "move_in": 15,
+      "attacks": 1,
+      "damage": "1d6",
+      "morale": 9,
+      "alignment": "chaos",
+      "dungeon_appearing": "1",
+      "lair_pct": 20,
+      "treasure": "C",
+      "size_tier": "S",
+      "sweep_eligible": false,
+      "armor_type": "plate_shield",
+      "weapon_loadout": null,
+      "special": [
+        "mimics_torchlight"
+      ],
+      "origin": "authored_fauna",
+      "worn_armor": false,
+      "mindless": false,
+      "observable_clue": "Bobbing cold-flame wisps mimicking distant adventurer lanterns over pit drops.",
+      "save_as": {
+        "class": "fighting_man",
+        "level": 3
+      },
+      "xp_value": 75
+    }
+  }
+}

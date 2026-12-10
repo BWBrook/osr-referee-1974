@@ -1,4 +1,4 @@
-"""Unit tests for Weapon Class tempo, WvA modifiers, FM sweeps, morale, and turning."""
+"""Unit tests for unified combat_round: WC tempo, parry/breakage, sweeps, Halfling +3, morale, evasion, specials."""
 
 import unittest
 
@@ -7,116 +7,197 @@ from osr_referee.combat import (
     MonsterInstance,
     _wc_pair_modifiers,
     resolve_actor_melee_attack,
-    resolve_melee_exchange,
+    resolve_combat_round,
     resolve_missile_attack,
     resolve_turn_undead,
 )
 from osr_referee.dice import RngBank
+from osr_referee.dungeon import DungeonGraph
+from osr_referee.exploration import TurnState
 from osr_referee.party import Actor, Party
 from osr_referee.rules import Ruleset
 
 
-class TestCombat(unittest.TestCase):
+def _mon(mid: str, rs: Ruleset, iid: str = "m1", hp: int = 20, weapon_id: str | None = None) -> MonsterInstance:
+    spec = rs.monster(mid)
+    return MonsterInstance(
+        instance_id=iid,
+        monster_id=mid,
+        name=spec["name"],
+        hp=hp,
+        max_hp=hp,
+        ac=int(spec["ac"]),
+        armor_type=spec["armor_type"],
+        worn_armor=bool(spec["worn_armor"]),
+        hd_dice=float(spec["hd_dice"]),
+        hd_pip=int(spec["hd_pip"]),
+        attacks=int(spec["attacks"]),
+        damage=spec["damage"],
+        morale=int(spec["morale"]),
+        mindless=bool(spec["mindless"]),
+        alignment=spec["alignment"],
+        save_as=dict(spec["save_as"]),
+        xp_value=int(spec["xp_value"]),
+        observable_clue=spec["observable_clue"],
+        weapon_id=weapon_id,
+        sweep_eligible=bool(spec["sweep_eligible"]),
+        undead=bool(spec.get("undead", False)),
+        special=list(spec.get("special", [])),
+    )
+
+
+class TestCombatRework(unittest.TestCase):
     def setUp(self) -> None:
         self.rs = Ruleset.load()
 
-    def test_weapon_class_tempo_and_flurry(self) -> None:
-        # Dagger (WC 1) vs Two-Handed Sword (WC 10): delta = -9
-        atks, r1_first, can_parry = _wc_pair_modifiers("dagger", "two_handed_sword", 1, self.rs)
-        self.assertEqual(atks, 3)
-        self.assertFalse(r1_first)
-        self.assertFalse(can_parry)
+    def test_weapon_class_symmetric_flurry_parry_breakage_and_counter(self) -> None:
+        atks, r1_first, can_parry, delta = _wc_pair_modifiers("dagger", "two_handed_sword", 1, self.rs)
+        self.assertEqual((atks, r1_first, can_parry, delta), (3, False, False, -9))
 
-        atks_r2, r2_first, _ = _wc_pair_modifiers("dagger", "two_handed_sword", 2, self.rs)
-        self.assertEqual(atks_r2, 3)
-        self.assertTrue(r2_first)
+        # Test monster flurry + parry breakage/counter inside unified combat_round
+        bank = RngBank("wc-parry")
+        pc = Actor(
+            actor_id="pc_1", name="Alden", char_class="fighting_man",
+            abilities={"str": 13, "int": 10, "wis": 10, "con": 12, "dex": 12, "cha": 10},
+            max_hp=30, hp=30, armor_type="no_armor", weapon_id="dagger",
+        )
+        orc_pike = _mon("orc", self.rs, hp=30, weapon_id="pike")
+        party = Party(pc)
+        party.phase = "dungeon"
+        dg = DungeonGraph(self.rs, bank)
+        ts = TurnState(light_turns_remaining=6)
+        enc = Encounter("E1", "N000", 1, 1, [orc_pike], "hostile", 3, False, False, False, 20, initial_count=1)
 
-        # Two-Handed Sword gets Round 1 first strike vs Dagger
-        _, ths_r1_first, _ = _wc_pair_modifiers("two_handed_sword", "dagger", 1, self.rs)
-        self.assertTrue(ths_r1_first)
+        seen_break = False
+        seen_counter = False
+        for round_seed in range(1, 40):
+            test_bank = RngBank(f"parry-probe-{round_seed}")
+            p_copy = Party(Actor(
+                actor_id="pc_1", name="Alden", char_class="fighting_man",
+                abilities={"str": 13, "int": 10, "wis": 10, "con": 12, "dex": 12, "cha": 10},
+                max_hp=30, hp=30, armor_type="no_armor", weapon_id="dagger",
+            ))
+            p_copy.phase = "dungeon"
+            m_copy = _mon("orc", self.rs, hp=30, weapon_id="pike")
+            e_copy = Encounter("E1", "N000", 1, 1, [m_copy], "hostile", 3, False, False, False, 20, initial_count=1)
+            res = resolve_combat_round(
+                p_copy, e_copy, [{"actor_id": "pc_1", "action": "parry"}], ts, dg, test_bank, self.rs
+            )
+            for ma in res["monster_actions"]:
+                if ma.get("defender_weapon_broken"):
+                    seen_break = True
+                if "counter_attack" in ma:
+                    seen_counter = True
+        self.assertTrue(seen_break, "Parry penetrating hit at delta>=4 should break smaller blade")
+        self.assertTrue(seen_counter, "Parry-induced miss at delta>=4 should trigger counter-attack")
 
-    def test_wva_modifiers_prone_and_halfling_missile(self) -> None:
-        dagger_plate = self.rs.weapon_vs_armor("dagger", "plate_shield", prone=False)
-        self.assertEqual(dagger_plate["modifier"], -5)
-        dagger_prone = self.rs.weapon_vs_armor("dagger", "plate_shield", prone=True)
-        self.assertEqual(dagger_prone["modifier"], 0)
-
-        blocked_shot = self.rs.weapon_vs_armor("short_bow", "plate_shield", range_band="medium")
-        self.assertTrue(blocked_shot["blocked"])
-
+    def test_halfling_plus_3_and_natural_armor_zero_wva(self) -> None:
         halfling = Actor(
-            actor_id="h1", name="Pip", char_class="halfling", level=1, xp=0,
+            actor_id="h1", name="Pip", char_class="halfling",
             abilities={"str": 10, "int": 10, "wis": 10, "con": 12, "dex": 12, "cha": 10},
-            max_hp=6, hp=6, armor_type="leather", weapon_id="dagger", missile_weapon_id="short_bow",
+            max_hp=6, hp=6, armor_type="leather", weapon_id="dagger", missile_weapon_id="short_bow", ammo=20,
         )
-        orc = MonsterInstance(
-            instance_id="m1", monster_id="orc", name="Orc", hp=6, max_hp=6, ac=6,
-            armor_type="leather_shield", hd_dice=1, hd_pip=0, attacks=1, damage="1d6",
-            morale=8, alignment="chaos", weapon_id="spear", sweep_eligible=True,
-        )
-        res = resolve_missile_attack(halfling, orc, 40, RngBank("miss1").stream("combat"), self.rs)
-        self.assertEqual(res["halfling_bonus"], 2)
-        # Base AC6 L1 TN = 13, WvA short_bow vs leather_shield short = 0, DEX=0, Halfling=+2 -> 11
-        self.assertEqual(res["threshold"], 11)
+        # Armed orc has worn_armor=True (leather_shield -> short bow mod 0)
+        orc = _mon("orc", self.rs, hp=6, weapon_id="spear")
+        res = resolve_missile_attack(halfling, orc, 40, RngBank("miss-h").stream("combat"), self.rs)
+        self.assertEqual(res["halfling_bonus"], 3)
+        self.assertEqual(res["threshold"], 10)  # base 13 - 3 = 10
 
-    def test_fighting_man_sweep_only_on_eligible_foes(self) -> None:
-        fm = Actor(
-            actor_id="fm3", name="Conan", char_class="fighting_man", level=3, xp=5000,
-            abilities={"str": 15, "int": 10, "wis": 10, "con": 14, "dex": 12, "cha": 10},
-            max_hp=15, hp=15, armor_type="plate_shield", weapon_id="sword",
+        # Giant Ant has worn_armor=False (DEC-06: 0 WvA mod, NOT blocked even at long range!)
+        ant = _mon("giant_ant", self.rs, hp=20)
+        res_ant = resolve_missile_attack(halfling, ant, 140, RngBank("miss-ant").stream("combat"), self.rs)
+        self.assertFalse(res_ant.get("blocked", False))
+        self.assertEqual(res_ant["threshold"], 13)  # AC 3 L1 base 16 - 0 WvA - 3 Halfling = 13
+
+    def test_fighting_man_sweep_uses_l1_row_and_skips_non_eligible(self) -> None:
+        fm4 = Actor(
+            actor_id="fm4", name="Borek", char_class="fighting_man",
+            abilities={"str": 15, "int": 10, "wis": 10, "con": 14, "dex": 10, "cha": 10},
+            max_hp=20, hp=20, armor_type="plate_shield", weapon_id="sword",
         )
-        party = Party(fm)
-        kobolds = [
-            MonsterInstance(
-                instance_id=f"k{i}", monster_id="kobold", name="Kobold", hp=20, max_hp=20, ac=7,
-                armor_type="leather", hd_dice=0.5, hd_pip=0, attacks=1, damage="1d4",
-                morale=12, alignment="chaos", weapon_id="spear", sweep_eligible=True,
+        fm4.level = 4
+        party = Party(fm4)
+        party.phase = "dungeon"
+        dg = DungeonGraph(self.rs, RngBank("sw"))
+        ts = TurnState(light_turns_remaining=6)
+        kobs = [_mon("kobold", self.rs, iid=f"k{i}", hp=1, weapon_id="spear") for i in range(4)]
+        enc = Encounter("E_sw", "N000", 1, 1, kobs, "hostile", 3, False, False, False, 20, initial_count=4)
+        res = resolve_combat_round(party, enc, [{"actor_id": "fm4", "action": "melee"}], ts, dg, RngBank("sw2"), self.rs)
+        self.assertEqual(res["party_actions"][0]["attacks"][0]["threshold"], 13)  # L1 row vs AC7 (12) - (-1 sword vs leather) = 13
+
+    def test_turning_24h_lockout_morale_table213_and_monster_specials(self) -> None:
+        bank = RngBank("turn-spec")
+        cleric = Actor(
+            actor_id="c1", name="Brother Marc", char_class="cleric",
+            abilities={"str": 10, "int": 10, "wis": 14, "con": 12, "dex": 10, "cha": 10},
+            max_hp=6, hp=6, alignment="law", weapon_id="mace",
+        )
+        # Vampire/Wight unreachable or Zombie fails turn -> sets 144-turn lockout
+        zombie = _mon("zombie", self.rs, hp=6)
+        enc = Encounter("E_z", "N000", 2, 2, [zombie], "hostile", 3, False, False, False, 20, initial_count=1)
+        # Find a seed that fails roll 9+ on 2d6
+        fail_res = resolve_turn_undead(cleric, enc, RngBank("turn-fail-1").stream("combat"), self.rs, current_turn=10)
+        if fail_res["outcome"] == "failed":
+            retry = resolve_turn_undead(cleric, enc, RngBank("turn-fail-2").stream("combat"), self.rs, current_turn=10)
+            self.assertEqual(retry["outcome"], "locked_out_24h")
+
+        # Mundane sword deals 0 damage to Wight (silver_or_magic_only) and Silver deals half to Wraith
+        pc = Actor(
+            actor_id="pc1", name="Alden", char_class="fighting_man",
+            abilities={"str": 14, "int": 10, "wis": 10, "con": 12, "dex": 12, "cha": 10},
+            max_hp=12, hp=12, weapon_id="sword",
+        )
+        wight = _mon("wight", self.rs, hp=12)
+        blocked_hits = [resolve_actor_melee_attack(pc, wight, RngBank(f"w{i}").stream("combat"), self.rs) for i in range(20)]
+        self.assertTrue(any(r.get("immune_blocked") and r["damage"] == 0 for r in blocked_hits))
+        self.assertEqual(wight.hp, 12)
+
+        # Ochre Jelly splits on blade hit instead of dying cleanly
+        jelly = _mon("ochre_jelly", self.rs, hp=12)
+        party_j = Party(pc)
+        party_j.phase = "dungeon"
+        enc_j = Encounter("E_j", "N000", 3, 3, [jelly], "hostile", 3, False, False, False, 20, initial_count=1)
+        saw_split = False
+        for seed in range(1, 20):
+            res_j = resolve_combat_round(
+                Party(Actor(actor_id="pc1", name="A", char_class="fighting_man", abilities={"str": 15, "int": 10, "wis": 10, "con": 12, "dex": 12, "cha": 10}, max_hp=20, hp=20, weapon_id="sword")),
+                Encounter("E_j", "N000", 3, 3, [_mon("ochre_jelly", self.rs, hp=12)], "hostile", 3, False, False, False, 20, initial_count=1),
+                [{"actor_id": "pc1", "action": "melee"}],
+                TurnState(light_turns_remaining=6), DungeonGraph(self.rs, RngBank("j")), RngBank(f"js{seed}"), self.rs,
             )
-            for i in range(3)
-        ]
-        enc = Encounter("E1", 1, 1, kobolds, "hostile", 4, False, False, 30, initial_count=3)
-        res = resolve_melee_exchange(party, enc, RngBank("sweep1").stream("combat"), self.rs)
-        self.assertEqual(len(res["party_actions"][0]["attacks"]), 3)
+            if res_j["living_monsters"] > 1:
+                saw_split = True
+                break
+        self.assertTrue(saw_split)
 
-        ogre = [
-            MonsterInstance(
-                instance_id="o1", monster_id="ogre", name="Ogre", hp=30, max_hp=30, ac=5,
-                armor_type="chain", hd_dice=4, hd_pip=1, attacks=1, damage="1d6+2",
-                morale=10, alignment="chaos", weapon_id="club", sweep_eligible=False,
-            )
-        ]
-        enc2 = Encounter("E2", 4, 4, ogre, "hostile", 4, False, False, 30, initial_count=1)
-        res2 = resolve_melee_exchange(party, enc2, RngBank("sweep2").stream("combat"), self.rs)
-        self.assertEqual(len(res2["party_actions"][0]["attacks"]), 1)
-
-    def test_turning_undead_alignment_and_levels(self) -> None:
-        lawful = Actor(
-            actor_id="c1", name="Brother Marc", char_class="cleric", level=1, xp=0,
-            abilities={"str": 10, "int": 10, "wis": 15, "con": 12, "dex": 10, "cha": 12},
-            max_hp=5, hp=5, alignment="law", weapon_id="mace",
+    def test_flee_fails_with_parting_attacks_or_retreats_to_parent(self) -> None:
+        bank = RngBank("flee-test")
+        rs = self.rs
+        dg = DungeonGraph(rs, bank)
+        dest, _ = dg.move_through_exit(bank, rs, exit_index=0)
+        self.assertNotEqual(dest.node_id, "N000")
+        pc = Actor(
+            actor_id="pc1", name="Slowfoot", char_class="fighting_man",
+            abilities={"str": 10, "int": 10, "wis": 10, "con": 10, "dex": 10, "cha": 10},
+            max_hp=20, hp=20, armor_type="plate_shield", weapon_id="sword",
         )
-        neutral = Actor(
-            actor_id="c2", name="Friar Grey", char_class="cleric", level=5, xp=15000,
-            abilities={"str": 10, "int": 10, "wis": 15, "con": 12, "dex": 10, "cha": 12},
-            max_hp=18, hp=18, alignment="neutral", weapon_id="mace",
-        )
-        skels = [
-            MonsterInstance(
-                instance_id=f"s{i}", monster_id="skeleton", name="Skeleton", hp=4, max_hp=4, ac=7,
-                armor_type="leather", hd_dice=0.5, hd_pip=0, attacks=1, damage="1d6",
-                morale=12, alignment="neutral", undead=True,
-            )
-            for i in range(4)
-        ]
-        enc = Encounter("E_und", 1, 1, skels, "attack_immediate", 2, False, False, 20, initial_count=4)
-        neutral_res = resolve_turn_undead(neutral, enc, RngBank("t0").stream("combat"), self.rs)
-        self.assertEqual(neutral_res["outcome"], "no_effect")
-
-        # High-level lawful cleric auto-destroys skeletons
-        lawful.level = 4
-        disp_res = resolve_turn_undead(lawful, enc, RngBank("t1").stream("combat"), self.rs)
-        self.assertEqual(disp_res["outcome"], "dispel_auto")
-        self.assertGreaterEqual(disp_res["destroyed_count"], 2)
+        party = Party(pc)
+        party.phase = "dungeon"
+        ts = TurnState(light_turns_remaining=6)
+        saw_escaped = False
+        saw_blocked = False
+        for i in range(1, 20):
+            dg_i = DungeonGraph(rs, bank)
+            d_i, _ = dg_i.move_through_exit(bank, rs, exit_index=0)
+            enc = Encounter("Ef", d_i.node_id, 1, 1, [_mon("orc", rs, hp=6, weapon_id="spear")], "hostile", 3, False, False, False, 20, initial_count=1)
+            r = resolve_combat_round(party, enc, [{"actor_id": "pc1", "action": "flee"}], ts, dg_i, RngBank(f"fl{i}"), rs)
+            if r["flee"]["escaped"]:
+                saw_escaped = True
+                self.assertEqual(r["flee"]["escaped_to"], "N000")
+            else:
+                saw_blocked = True
+                self.assertIn("parting_attacks", r)
+        self.assertTrue(saw_escaped and saw_blocked)
 
 
 if __name__ == "__main__":

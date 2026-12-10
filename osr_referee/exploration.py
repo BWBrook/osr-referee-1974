@@ -1,89 +1,141 @@
-"""Subterranean turn clock, light tracking, rest debt, noise checks, and doors."""
+"""Subterranean turn clock, carried light fuel, rest debt, noise checks, and healing."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
 from .dice import DiceStream
-from .party import Party
+from .party import Actor, Party
 from .rules import Ruleset
 
 
 @dataclass
 class TurnState:
     turn_num: int = 0
+    campaign_turns_total: int = 0
     minutes_elapsed: int = 0
     depth: int = 1
     rest_debt: int = 0
-    light_source: str = "torch"
-    light_turns_remaining: int = 6
-    torches_spare: int = 5
-    oil_flasks_spare: int = 2
+    light_source: str = "torch"  # "torch", "lantern", "magic", "none"
+    light_turns_remaining: int = 0
+    magic_light_turns: int = 0
+    permanent_light: bool = False
     wandering_checks_total: int = 0
 
     def is_fatigued(self, ruleset: Ruleset) -> bool:
         return self.rest_debt > int(ruleset.exploration["rest_rules"]["max_debt_before_fatigue"])
 
-    def is_in_darkness(self) -> bool:
-        return self.light_turns_remaining <= 0
+    def has_light(self) -> bool:
+        return self.permanent_light or self.magic_light_turns > 0 or self.light_turns_remaining > 0
 
-    def light_new_source(self, source: str, ruleset: Ruleset) -> bool:
-        if source == "torch" and self.torches_spare > 0:
-            self.torches_spare -= 1
-            self.light_source = "torch"
-            self.light_turns_remaining = int(ruleset.exploration["light_sources"]["torch"]["turns"])
-            return True
-        if source == "lantern" and self.oil_flasks_spare > 0:
-            self.oil_flasks_spare -= 1
-            self.light_source = "lantern"
-            self.light_turns_remaining = int(ruleset.exploration["light_sources"]["lantern"]["turns"])
-            return True
+    def is_in_darkness(self) -> bool:
+        return not self.has_light()
+
+    def _consume_party_fuel(self, party: Party, preferred: str, ruleset: Ruleset) -> bool:
+        living = party.living_members()
+        order = [preferred, "lantern" if preferred == "torch" else "torch"]
+        for src in order:
+            for actor in living:
+                if src == "torch" and actor.torches > 0:
+                    actor.torches -= 1
+                    self.light_source = "torch"
+                    self.light_turns_remaining = int(ruleset.exploration["light_sources"]["torch"]["turns"])
+                    return True
+                if src == "lantern" and actor.oil_flasks > 0:
+                    actor.oil_flasks -= 1
+                    self.light_source = "lantern"
+                    self.light_turns_remaining = int(ruleset.exploration["light_sources"]["lantern"]["turns"])
+                    return True
         return False
 
-    def advance_turn(
+    def light_new_source(self, party: Party, source: str, ruleset: Ruleset) -> bool:
+        return self._consume_party_fuel(party, source, ruleset)
+
+    def move_turn_cost(self, distance_ft: int, party: Party, ruleset: Ruleset) -> int:
+        base_speed = party.party_feet_per_turn(ruleset)
+        if base_speed <= 0:
+            raise ValueError("Party is overloaded above 3,000 cn and cannot move until weight is dropped")
+        if self.is_fatigued(ruleset):
+            mult = float(ruleset.exploration["rest_rules"]["fatigue_speed_multiplier"])
+            base_speed = max(10, int(base_speed * mult))
+        return max(1, math.ceil(max(10, distance_ft) / base_speed))
+
+    def advance_turns(
         self,
+        party: Party,
         rng: DiceStream,
         ruleset: Ruleset,
+        count: int = 1,
         action: str = "explore",
         loud_noise: bool = False,
         pursuit_exhaustion: bool = False,
         auto_relight: bool = True,
     ) -> dict[str, Any]:
-        self.turn_num += 1
-        self.minutes_elapsed += int(ruleset.exploration["turn_minutes"])
+        wandering_target = int(ruleset.exploration["checks"]["wandering_d6_target"])
+        rolls: list[int] = []
+        triggered = False
+        relight_failed = False
 
-        if self.light_turns_remaining > 0:
-            self.light_turns_remaining -= 1
-        if self.light_turns_remaining == 0 and auto_relight:
-            if not self.light_new_source(self.light_source, ruleset):
-                other = "lantern" if self.light_source == "torch" else "torch"
-                self.light_new_source(other, ruleset)
+        for _ in range(max(1, count)):
+            self.turn_num += 1
+            self.campaign_turns_total += 1
+            self.minutes_elapsed += int(ruleset.exploration["turn_minutes"])
 
-        if action == "rest":
-            self.rest_debt = 0
-        else:
-            self.rest_debt += 1
+            if self.magic_light_turns > 0:
+                self.magic_light_turns -= 1
+            elif self.light_turns_remaining > 0:
+                self.light_turns_remaining -= 1
+
+            if self.is_in_darkness() and auto_relight:
+                if not self._consume_party_fuel(party, self.light_source if self.light_source in ("torch", "lantern") else "torch", ruleset):
+                    self.light_source = "none"
+                    relight_failed = True
+
+            # Tick spell & paralysis durations
+            for actor in party.living_members():
+                if int(actor.conditions.get("paralyzed_turns", 0)) > 0:
+                    actor.conditions["paralyzed_turns"] = max(0, int(actor.conditions["paralyzed_turns"]) - 1)
+                for eff in ("ward_turns", "bless_turns", "haste_turns", "slow_turns"):
+                    if int(actor.active_effects.get(eff, 0)) > 0:
+                        actor.active_effects[eff] = int(actor.active_effects[eff]) - 1
+
+            if action == "rest":
+                self.rest_debt = 0
+            else:
+                self.rest_debt += 1
+
+            r = rng.randint(1, 6)
+            rolls.append(r)
+            self.wandering_checks_total += 1
+            if r >= wandering_target:
+                triggered = True
+
         if pursuit_exhaustion:
             self.rest_debt += int(ruleset.exploration["rest_rules"]["pursuit_rest_debt"])
 
-        target = int(ruleset.exploration["checks"]["wandering_d6_target"])
-        checks = [rng.randint(1, 6)]
-        self.wandering_checks_total += 1
         if loud_noise and ruleset.exploration["checks"]["loud_noise_triggers_extra_check"]:
-            checks.append(rng.randint(1, 6))
+            extra = rng.randint(1, 6)
+            rolls.append(extra)
             self.wandering_checks_total += 1
+            if extra >= wandering_target:
+                triggered = True
 
         return {
             "turn_num": self.turn_num,
+            "campaign_turns_total": self.campaign_turns_total,
             "minutes_elapsed": self.minutes_elapsed,
+            "turns_elapsed": count,
             "rest_debt": self.rest_debt,
             "fatigued": self.is_fatigued(ruleset),
-            "light_source": self.light_source,
+            "light_source": "magic" if (self.permanent_light or self.magic_light_turns > 0) else self.light_source,
             "light_turns_remaining": self.light_turns_remaining,
+            "magic_light_turns": self.magic_light_turns,
             "in_darkness": self.is_in_darkness(),
-            "wandering_rolls": checks,
-            "wandering_triggered": any(r >= target for r in checks),
+            "relight_failed": relight_failed,
+            "wandering_rolls": rolls,
+            "wandering_triggered": triggered,
         }
 
     def check_door_force(self, rng: DiceStream, ruleset: Ruleset) -> dict[str, Any]:
@@ -105,14 +157,18 @@ class TurnState:
         )
         return {"roll": roll, "found": roll <= max_r}
 
-    def natural_heal_days(self, party: Party, days: int, ruleset: Ruleset) -> dict[str, int]:
+    def natural_heal_day(self, party: Party, days: int, ruleset: Ruleset) -> dict[str, Any]:
+        if party.phase != "surface":
+            raise PermissionError("Natural multi-day rest healing occurs safely on the surface")
+        if days <= 0:
+            raise ValueError("Days must be positive")
         delay = int(ruleset.exploration["checks"]["natural_heal_delay_days"])
         rate = int(ruleset.exploration["checks"]["natural_heal_hp_per_day"])
-        heal_days = max(0, days - delay)
-        healed = heal_days * rate
-        totals: dict[str, int] = {}
-        for actor in party.living_members():
-            before = actor.hp
-            actor.hp = min(actor.max_hp, actor.hp + healed)
-            totals[actor.actor_id] = actor.hp - before
-        return totals
+        healed: dict[str, int] = {a.actor_id: 0 for a in party.living_members()}
+        for _ in range(days):
+            party.days_rested_consecutive += 1
+            party.campaign_day += 1
+            if party.days_rested_consecutive > delay:
+                for actor in party.living_members():
+                    healed[actor.actor_id] += actor.apply_heal(rate)
+        return {"days": days, "consecutive_rest_days": party.days_rested_consecutive, "healed": healed}

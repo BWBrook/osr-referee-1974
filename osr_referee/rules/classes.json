@@ -7,12 +7,15 @@
       {"min": 13, "max": 14, "pct": 5},
       {"min": 15, "max": 18, "pct": 10}
     ],
+    "constitution_shock_pct": {
+      "3": 20, "4": 20, "5": 20, "6": 30, "7": 40, "8": 50,
+      "9": 60, "10": 70, "11": 80, "12": 90, "13": 100,
+      "14": 100, "15": 100, "16": 100, "17": 100, "18": 100
+    },
     "constitution_hp_per_die": [
-      {"min": 3, "max": 6, "mod": -1, "shock_pct": 0},
-      {"min": 7, "max": 8, "mod": 0, "shock_pct": 45},
-      {"min": 9, "max": 12, "mod": 0, "shock_pct": 75},
-      {"min": 13, "max": 14, "mod": 0, "shock_pct": 100},
-      {"min": 15, "max": 18, "mod": 1, "shock_pct": 100}
+      {"min": 3, "max": 6, "mod": -1},
+      {"min": 7, "max": 14, "mod": 0},
+      {"min": 15, "max": 18, "mod": 1}
     ],
     "dexterity_missile": [
       {"min": 3, "max": 8, "mod": -1},
@@ -99,7 +102,7 @@
         {"level": 9, "xp": 100000, "hd_dice": 6, "hd_pip": 1, "spells": [4, 3, 3, 2, 1, 0]},
         {"level": 10, "xp": 200000, "hd_dice": 7, "hd_pip": 0, "spells": [4, 4, 3, 3, 2, 0]},
         {"level": 11, "xp": 300000, "hd_dice": 8, "hd_pip": 1, "spells": [4, 4, 4, 3, 3, 0]},
-        {"level": 12, "xp": 400000, "hd_dice": 8, "hd_pip": 2, "spells": [4, 4, 4, 4, 3, 1]},
+        {"level": 12, "xp": 400000, "hd_dice": 8, "hd_pip": 2, "spells": [4, 4, 4, 4, 4, 1]},
         {"level": 13, "xp": 500000, "hd_dice": 8, "hd_pip": 3, "spells": [5, 5, 5, 4, 4, 2]}
       ],
       "save_table": "magic_user",
@@ -137,10 +140,10 @@
       "hit_die": 6,
       "allowed_armor": ["none", "leather", "chain", "plate", "shield"],
       "allowed_weapons": "small_or_standard",
-      "missile_bonus": 2,
+      "missile_bonus": 3,
       "save_table": "dwarf_halfling",
       "attack_table": "fighting_man",
-      "traits": ["missile_bonus_plus_2", "stealth_in_cover"]
+      "traits": ["missile_bonus_plus_3", "stealth_in_cover"]
     }
   },
   "saving_throws": {
@@ -208,6 +211,10 @@
       {"min": 19, "max": 99, "mod": 99, "never_check": true}
     ],
     "starter_free_retainer_cap": 2,
+    "retainer_hire_fee_gp": 50,
+    "retainer_xp_share_ratio": 0.5,
+    "starting_gold_dice": "3d6",
+    "starting_gold_mult": 10,
     "heir_estate_tax_pct": 10
   }
 }
