@@ -136,12 +136,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Small scaly tunnel-dwellers carrying strapped leather armor and rusted spears.",
+      "observable_clue": "Small scaly tunnel-dwellers wearing strapped leather armor.",
       "save_as": {
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 12
+      "xp_value": 50
     },
     "goblin": {
       "name": "Goblin",
@@ -181,12 +181,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Stooped, sharp-eyed subterranean raiders in patched leather bearing axes or spears.",
+      "observable_clue": "Stooped, sharp-eyed subterranean raiders clad in patched leather.",
       "save_as": {
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 25
+      "xp_value": 100
     },
     "skeleton": {
       "name": "Skeleton",
@@ -233,7 +233,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 12
+      "xp_value": 50
     },
     "orc": {
       "name": "Orc",
@@ -271,12 +271,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Broad-shouldered cave fighters wearing hide armor, iron shields, and notched axes.",
+      "observable_clue": "Broad-shouldered cave fighters wearing hide armor and iron-rimmed shields.",
       "save_as": {
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 25
+      "xp_value": 100
     },
     "giant_rat": {
       "name": "Giant Rat",
@@ -308,7 +308,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 12
+      "xp_value": 50
     },
     "centipede": {
       "name": "Giant Centipede",
@@ -340,7 +340,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 32
+      "xp_value": 100
     },
     "bandit": {
       "name": "Bandit",
@@ -378,12 +378,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Desperate cutthroats in scuffed leather coats keeping drawn blades ready.",
+      "observable_clue": "Desperate cutthroats in scuffed leather coats sizing up the corridor.",
       "save_as": {
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 25
+      "xp_value": 100
     },
     "giant_spider": {
       "name": "Giant Spider",
@@ -416,7 +416,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 55
+      "xp_value": 175
     },
     "hobgoblin": {
       "name": "Hobgoblin",
@@ -459,7 +459,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 35
+      "xp_value": 125
     },
     "zombie": {
       "name": "Zombie",
@@ -494,7 +494,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 25
+      "xp_value": 100
     },
     "giant_lizard": {
       "name": "Giant Subterranean Lizard",
@@ -524,7 +524,7 @@
         "class": "fighting_man",
         "level": 2
       },
-      "xp_value": 50
+      "xp_value": 200
     },
     "gnoll": {
       "name": "Gnoll",
@@ -562,12 +562,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Towering hyena-snouted warriors clad in chain armor with heavy polearms or flails.",
+      "observable_clue": "Towering hyena-snouted warriors clad in heavy chain armor.",
       "save_as": {
         "class": "fighting_man",
         "level": 2
       },
-      "xp_value": 50
+      "xp_value": 200
     },
     "bog_stalker": {
       "name": "Bog Stalker",
@@ -600,7 +600,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 95
+      "xp_value": 350
     },
     "ghoul": {
       "name": "Ghoul",
@@ -634,7 +634,7 @@
         "class": "fighting_man",
         "level": 2
       },
-      "xp_value": 70
+      "xp_value": 250
     },
     "berserker": {
       "name": "Berserker",
@@ -674,12 +674,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Wild-eyed northern raiders frothing behind wooden shields and heavy axes.",
+      "observable_clue": "Wild-eyed northern raiders roaring behind strapped wooden shields.",
       "save_as": {
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 35
+      "xp_value": 125
     },
     "wight": {
       "name": "Wight",
@@ -714,7 +714,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 95
+      "xp_value": 350
     },
     "giant_hog": {
       "name": "Giant Boar",
@@ -746,7 +746,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 85
+      "xp_value": 325
     },
     "giant_ant": {
       "name": "Giant Ant",
@@ -776,7 +776,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "ochre_jelly": {
       "name": "Ochre Jelly",
@@ -809,7 +809,7 @@
         "class": "fighting_man",
         "level": 5
       },
-      "xp_value": 145
+      "xp_value": 550
     },
     "giant_snake": {
       "name": "Giant Viper",
@@ -841,7 +841,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 95
+      "xp_value": 350
     },
     "giant_weasel": {
       "name": "Giant Weasel",
@@ -873,7 +873,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 85
+      "xp_value": 325
     },
     "wraith": {
       "name": "Wraith",
@@ -908,7 +908,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 120
+      "xp_value": 450
     },
     "ogre": {
       "name": "Ogre",
@@ -942,12 +942,12 @@
       "origin": "core_tier_1_4",
       "worn_armor": true,
       "mindless": false,
-      "observable_clue": "Eight-foot hulking brutes hefting massive clubs beside chain-mail belts.",
+      "observable_clue": "Eight-foot hulking brutes belted in mismatched chain armor.",
       "save_as": {
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 110
+      "xp_value": 425
     },
     "giant_beetle": {
       "name": "Giant Bombardier Beetle",
@@ -977,7 +977,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "giant_scorpion": {
       "name": "Giant Scorpion",
@@ -1009,7 +1009,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 120
+      "xp_value": 450
     },
     "lycanthrope": {
       "name": "Werewolf",
@@ -1042,7 +1042,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 120
+      "xp_value": 450
     },
     "gargoyle": {
       "name": "Gargoyle",
@@ -1074,7 +1074,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 120
+      "xp_value": 450
     },
     "white_ape": {
       "name": "White Cave Ape",
@@ -1104,7 +1104,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "npc_warrior": {
       "name": "Rival Warrior",
@@ -1149,7 +1149,7 @@
         "class": "fighting_man",
         "level": 2
       },
-      "xp_value": 50
+      "xp_value": 200
     },
     "npc_conjurer": {
       "name": "Rival Conjurer",
@@ -1190,7 +1190,7 @@
         "class": "magic_user",
         "level": 3
       },
-      "xp_value": 50
+      "xp_value": 200
     },
     "npc_theurgist": {
       "name": "Rival Theurgist",
@@ -1231,7 +1231,7 @@
         "class": "magic_user",
         "level": 4
       },
-      "xp_value": 60
+      "xp_value": 225
     },
     "npc_hero": {
       "name": "Wandering Champion",
@@ -1276,7 +1276,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "npc_thaumaturgist": {
       "name": "Wandering Thaumaturgist",
@@ -1317,7 +1317,7 @@
         "class": "magic_user",
         "level": 5
       },
-      "xp_value": 75
+      "xp_value": 300
     },
     "npc_swashbuckler": {
       "name": "Dungeon Swashbuckler",
@@ -1358,7 +1358,7 @@
         "class": "fighting_man",
         "level": 5
       },
-      "xp_value": 135
+      "xp_value": 525
     },
     "npc_magician": {
       "name": "Dungeon Magician",
@@ -1399,7 +1399,7 @@
         "class": "magic_user",
         "level": 6
       },
-      "xp_value": 85
+      "xp_value": 325
     },
     "npc_evil_priest": {
       "name": "Chaos Priest",
@@ -1440,7 +1440,7 @@
         "class": "cleric",
         "level": 4
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "npc_myrmidon": {
       "name": "Iron Myrmidon",
@@ -1485,7 +1485,7 @@
         "class": "fighting_man",
         "level": 6
       },
-      "xp_value": 150
+      "xp_value": 600
     },
     "npc_enchanter": {
       "name": "Shadow Enchanter",
@@ -1526,7 +1526,7 @@
         "class": "magic_user",
         "level": 7
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "blind_cave_newt": {
       "name": "Blind Cave Newt",
@@ -1558,7 +1558,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 12
+      "xp_value": 50
     },
     "torch_moth": {
       "name": "Lantern-Drinker Moth",
@@ -1590,7 +1590,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 12
+      "xp_value": 50
     },
     "crypt_beetle": {
       "name": "Slate Carapace Beetle",
@@ -1622,7 +1622,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 35
+      "xp_value": 125
     },
     "mud_leech": {
       "name": "Pool Mud-Leech",
@@ -1654,7 +1654,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 25
+      "xp_value": 100
     },
     "echo_bat": {
       "name": "Shriek-Wing Bat",
@@ -1686,7 +1686,7 @@
         "class": "fighting_man",
         "level": 1
       },
-      "xp_value": 25
+      "xp_value": 100
     },
     "slate_centipede": {
       "name": "Armored Slate Centipede",
@@ -1718,7 +1718,7 @@
         "class": "fighting_man",
         "level": 2
       },
-      "xp_value": 70
+      "xp_value": 250
     },
     "fungal_crawler": {
       "name": "Blight Mycelium Crawler",
@@ -1750,7 +1750,7 @@
         "class": "fighting_man",
         "level": 2
       },
-      "xp_value": 60
+      "xp_value": 225
     },
     "iron_spider": {
       "name": "Iron-Tooth Spinner",
@@ -1782,7 +1782,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 95
+      "xp_value": 350
     },
     "chasm_toad": {
       "name": "Pale Chasm Toad",
@@ -1814,7 +1814,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 75
+      "xp_value": 300
     },
     "gravel_lurker": {
       "name": "Rubble Mimic-Crab",
@@ -1846,7 +1846,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 100
+      "xp_value": 400
     },
     "spore_hulk": {
       "name": "Deep Spore Hulk",
@@ -1878,7 +1878,7 @@
         "class": "fighting_man",
         "level": 4
       },
-      "xp_value": 110
+      "xp_value": 475
     },
     "lantern_wisp": {
       "name": "Deep Lantern-Wisp",
@@ -1910,7 +1910,7 @@
         "class": "fighting_man",
         "level": 3
       },
-      "xp_value": 75
+      "xp_value": 300
     }
   }
 }

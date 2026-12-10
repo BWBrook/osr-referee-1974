@@ -18,7 +18,7 @@ class TestExpeditionE2E(unittest.TestCase):
                 "actor_id": "pc_1",
                 "name": "Alden",
                 "char_class": "fighting_man",
-                "armor_type": "plate_shield",
+                "armor_type": "chain_shield",
                 "weapon_id": "sword",
                 "missile_weapon_id": "short_bow",
             },

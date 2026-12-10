@@ -45,6 +45,13 @@ class MonsterInstance:
     charmed: bool = False
     paralyzed: bool = False
     fled: bool = False
+    xp_awarded: bool = False
+
+
+def _award_defeated_xp(encounter: "Encounter", mon: MonsterInstance) -> None:
+    if not mon.xp_awarded:
+        mon.xp_awarded = True
+        encounter.slain_xp += mon.xp_value
 
 
 @dataclass
@@ -71,6 +78,14 @@ class Encounter:
     slain_xp: int = 0
     darkness: bool = False
     satiated: bool = False
+    engaged: bool = False
+    parley_attempts: int = 0
+    parley_locked: bool = False
+    truce: bool = False
+    morale_bonus_next_round: int = 0
+    last_party_casualty_count: int = 0
+    retainer_gear_crisis_checked: bool = False
+    last_morale_outcome: str | None = None
     active: bool = True
 
     def living_monsters(self) -> list[MonsterInstance]:
@@ -80,23 +95,76 @@ class Encounter:
             if m.is_alive and not m.turned and not m.asleep and not m.charmed and not m.paralyzed and not m.fled
         ]
 
-    def observable_summary(self) -> dict[str, Any]:
+    def opening_status(self) -> str:
+        if self.round_num == 1 and self.surprise_party and not self.surprise_monsters and self.reaction in ("hostile", "attack_immediate"):
+            return "hostile_surprise"
+        if self.round_num == 1 and self.surprise_monsters and not self.surprise_party:
+            return "party_surprise"
+        if not self.parley_locked and self.reaction not in ("hostile", "attack_immediate"):
+            return "parley_open"
+        return "engaged_melee" if self.engaged else "open_skirmish"
+
+    def legal_actions(self) -> list[str]:
+        if not self.active:
+            return []
+        st = self.opening_status()
+        if st == "hostile_surprise":
+            return ["combat_round (wait only; surprised in round 1)"]
+        acts = ["combat_round", "combat_until"]
+        if not self.parley_locked and self.reaction not in ("hostile", "attack_immediate"):
+            acts.append("parley")
+        return acts
+
+    def observable_summary(self, party: Party | None = None, ruleset: Ruleset | None = None) -> dict[str, Any]:
         living = self.living_monsters()
         weapons = sorted({m.weapon_id for m in living if m.weapon_id})
         armors = sorted({m.armor_type for m in living if m.worn_armor})
         clues = sorted({m.observable_clue for m in living})
+        monsters_pub = [
+            {
+                "id": m.instance_id,
+                "label": f"{m.name} #{idx + 1}",
+                "name": m.name,
+                "status": "unhurt" if m.hp == m.max_hp else ("badly_wounded" if m.hp * 2 <= m.max_hp else "wounded"),
+                "weapon": m.weapon_id,
+                "armor": m.armor_type if m.worn_armor else "natural",
+            }
+            for idx, m in enumerate(living)
+        ]
+        threat_readout = None
+        if party is not None and ruleset is not None and living and party.living_members():
+            leader = party.living_members()[0]
+            lead_mon = living[0]
+            lead_ac = leader.ac(ruleset)
+            mon_tn = ruleset.monster_attack(lead_mon.hd_dice, lead_ac, pip=lead_mon.hd_pip)
+            if lead_mon.weapon_id:
+                mon_tn -= int(ruleset.weapon_vs_armor(lead_mon.weapon_id, leader.armor_type, worn_armor=True)["modifier"])
+            pc_tn = ruleset.char_attack(leader.char_class, leader.level, lead_mon.ac, leader.active_elf_class(), elf_levels=leader.class_levels)
+            pc_tn -= int(ruleset.weapon_vs_armor(leader.weapon_id, lead_mon.armor_type, worn_armor=lead_mon.worn_armor)["modifier"])
+            tier_label = "extreme_threat" if mon_tn <= 11 else ("heavy_threat" if mon_tn <= 14 else ("even_match" if mon_tn <= 17 else "low_threat"))
+            threat_readout = {
+                "enemy_hit_tier": tier_label,
+                "foe_needs_to_hit_leader": mon_tn,
+                "leader_needs_to_hit_foe": pc_tn,
+            }
         return {
             "encounter_id": self.encounter_id,
             "distance_ft": self.distance_ft,
+            "engaged": self.engaged,
             "reaction": self.reaction,
+            "opening_status": self.opening_status(),
+            "legal_actions": self.legal_actions(),
+            "parley_open": not self.parley_locked and self.reaction not in ("hostile", "attack_immediate"),
             "round_num": self.round_num,
             "surprise_party": self.surprise_party,
             "surprise_monsters": self.surprise_monsters,
             "living_count": len(living),
             "kinds": sorted({m.name for m in living}),
+            "monsters": monsters_pub,
             "visible_weapons": weapons,
             "visible_armor": armors,
             "clues": clues,
+            "threat_readout": threat_readout,
         }
 
 
@@ -122,6 +190,7 @@ def spawn_encounter(
     reaction_override: str | None = None,
     distance_ft_override: int | None = None,
     surprise_override: tuple[bool, bool] | None = None,
+    mindless_override: bool | None = None,
 ) -> Encounter:
     if custom_monsters and monster_id and monster_id in custom_monsters:
         spec = custom_monsters[monster_id]
@@ -162,7 +231,7 @@ def spawn_encounter(
                 attacks=int(spec["attacks"]),
                 damage=spec["damage"],
                 morale=int(spec["morale"]),
-                mindless=bool(spec["mindless"]),
+                mindless=bool(spec["mindless"]) if mindless_override is None else bool(mindless_override),
                 alignment=spec["alignment"],
                 save_as=dict(spec["save_as"]),
                 xp_value=int(spec["xp_value"]),
@@ -215,6 +284,7 @@ def spawn_encounter(
         distance_ft=distance_ft,
         initial_count=count,
         leader_instance_id=instances[0].instance_id if instances else None,
+        engaged=(distance_ft <= 10),
     )
 
 
@@ -288,7 +358,8 @@ def resolve_actor_melee_attack(
         return {"hit": False, "damage": 0, "blocked": True, "roll": None, "threshold": None}
 
     bless_mod = 1 if int(actor.active_effects.get("bless_turns", 0)) > 0 else 0
-    threshold = base_tn - int(wva["modifier"]) - extra_hit_mod - actor.weapon_magic_bonus - bless_mod
+    wva_mod = int(wva["modifier"])
+    threshold = base_tn - wva_mod - extra_hit_mod - actor.weapon_magic_bonus - bless_mod
     roll = rng.randint(1, 20)
     hit = _attack_hits(roll, threshold)
     actor.active_effects["invisible"] = False
@@ -339,6 +410,15 @@ def resolve_actor_melee_attack(
         "hit": hit,
         "roll": roll,
         "threshold": threshold,
+        "breakdown": {
+            "base_tn": base_tn,
+            "wva_mod": wva_mod,
+            "target_armor": target.armor_type if target.worn_armor else "natural",
+            "magic_mod": actor.weapon_magic_bonus,
+            "bless_mod": bless_mod,
+            "extra_mod": extra_hit_mod,
+            "final_tn": threshold,
+        },
         "damage": dmg,
         "immune_blocked": immune_blocked,
         "split_spawn": split_spawn,
@@ -478,6 +558,14 @@ def resolve_monster_melee_attack(
         "hit": hit,
         "roll": roll,
         "threshold": threshold,
+        "breakdown": {
+            "base_tn": base_tn,
+            "wva_mod": wva_mod,
+            "target_armor": target.armor_type,
+            "ward_mod": ward_pen,
+            "extra_mod": extra_hit_mod,
+            "final_tn": threshold,
+        },
         "damage": dmg,
         "special_effects": specials,
         "target_alive": target.is_alive,
@@ -530,7 +618,8 @@ def resolve_missile_attack(
     dex_mod = ruleset.dex_missile_mod(actor.abilities["dex"])
     halfling_mod = int(ruleset.class_spec("halfling").get("missile_bonus", 0)) if actor.char_class == "halfling" else 0
     bless_mod = 1 if int(actor.active_effects.get("bless_turns", 0)) > 0 else 0
-    threshold = base_tn - int(wva["modifier"]) - dex_mod - halfling_mod - extra_hit_mod - bless_mod
+    wva_mod = int(wva["modifier"])
+    threshold = base_tn - wva_mod - dex_mod - halfling_mod - extra_hit_mod - bless_mod
 
     roll = rng.randint(1, 20)
     hit = _attack_hits(roll, threshold)
@@ -547,6 +636,15 @@ def resolve_missile_attack(
         "hit": hit,
         "roll": roll,
         "threshold": threshold,
+        "breakdown": {
+            "base_tn": base_tn,
+            "wva_mod": wva_mod,
+            "dex_mod": dex_mod,
+            "halfling_mod": halfling_mod,
+            "bless_mod": bless_mod,
+            "extra_mod": extra_hit_mod,
+            "final_tn": threshold,
+        },
         "range_band": band,
         "halfling_bonus": halfling_mod,
         "damage": dmg,
@@ -600,54 +698,97 @@ def resolve_turn_undead(
         if outcome == "dispel_auto":
             mon.hp = 0
             mon.is_alive = False
-            encounter.slain_xp += mon.xp_value
+            _award_defeated_xp(encounter, mon)
             destroyed += 1
         else:
             mon.turned = True
+            _award_defeated_xp(encounter, mon)
             turned += 1
     if not encounter.living_monsters():
         encounter.active = False
     return {"outcome": outcome, "roll": roll_val, "turned_count": turned, "destroyed_count": destroyed}
 
 
-def _check_morale_table213(encounter: Encounter, party: Party, rng: DiceStream, ruleset: Ruleset) -> dict[str, Any]:
+def _lookup_morale_band(roll: int, ruleset: Ruleset) -> dict[str, Any]:
+    bands = ruleset.combat["morale_2d6"]["bands"]
+    for row in bands:
+        if int(row["min"]) <= roll <= int(row["max"]):
+            return row
+    return bands[-1] if roll >= 8 else bands[0]
+
+
+def _check_morale_table213(
+    encounter: Encounter,
+    party: Party,
+    rng: DiceStream,
+    ruleset: Ruleset,
+    situational_mod: int = 0,
+    retainer_rusted: bool = False,
+) -> dict[str, Any]:
     living = encounter.living_monsters()
     morale_events: list[dict[str, Any]] = []
     retainer_events: list[dict[str, Any]] = []
-    if not living or encounter.morale_broken:
-        return {"monster_morale": morale_events, "retainer_morale": retainer_events}
-
-    dead_count = encounter.initial_count - len(living)
-    leader_dead = bool(
-        encounter.leader_instance_id
-        and next((m for m in encounter.monsters if m.instance_id == encounter.leader_instance_id and not m.is_alive), None)
-    )
     break_max = int(ruleset.combat["morale_2d6"]["break_max"])
 
-    for trigger, flag, cond in (
-        ("first_casualty", "morale_checked_first", dead_count >= 1),
-        ("half_down", "morale_checked_half", dead_count * 2 >= encounter.initial_count),
-        ("leader_falls", "morale_checked_leader", leader_dead),
-    ):
-        if getattr(encounter, flag) or not cond or encounter.morale_broken:
-            continue
-        setattr(encounter, flag, True)
-        if living[0].mindless:
-            morale_events.append({"trigger": trigger, "skipped": "mindless"})
-            continue
-        roll = rng.roll(6, 2)[0]
-        holds = roll > break_max
-        if not holds:
-            encounter.morale_broken = True
-            encounter.active = False
-            for m in living:
-                m.fled = True
-        morale_events.append({"trigger": trigger, "roll": roll, "break_max": break_max, "holds": holds})
+    if living and not encounter.morale_broken:
+        dead_count = encounter.initial_count - len(living)
+        leader_dead = bool(
+            encounter.leader_instance_id
+            and next((m for m in encounter.monsters if m.instance_id == encounter.leader_instance_id and not m.is_alive), None)
+        )
+        fired: list[str] = []
+        for trigger, flag, cond in (
+            ("first_casualty", "morale_checked_first", dead_count >= 1),
+            ("half_down", "morale_checked_half", dead_count * 2 >= encounter.initial_count),
+            ("leader_falls", "morale_checked_leader", leader_dead),
+        ):
+            if not getattr(encounter, flag) and cond:
+                setattr(encounter, flag, True)
+                fired.append(trigger)
 
-    # Check retainer morale when first party member drops
-    if any(not a.is_alive for a in party.actors.values()):
+        if fired:
+            primary_trigger = fired[0]
+            if living[0].mindless or living[0].morale >= 12:
+                morale_events.append({"trigger": primary_trigger, "triggers": fired, "skipped": "mindless_or_fearless"})
+            else:
+                raw_roll = rng.roll(6, 2)[0]
+                roll = max(2, min(12, raw_roll + situational_mod))
+                band = _lookup_morale_band(roll, ruleset)
+                outcome = str(band["outcome"])
+                holds = not bool(band["breaks"])
+                if not holds:
+                    encounter.morale_broken = True
+                    encounter.active = False
+                    encounter.last_morale_outcome = outcome
+                    for m in living:
+                        m.fled = True
+                        _award_defeated_xp(encounter, m)
+                elif int(band.get("next_round_hit_bonus", 0)) > 0:
+                    encounter.morale_bonus_next_round = int(band["next_round_hit_bonus"])
+                morale_events.append(
+                    {
+                        "trigger": primary_trigger,
+                        "triggers": fired,
+                        "raw_roll": raw_roll,
+                        "situational_mod": situational_mod,
+                        "roll": roll,
+                        "outcome": outcome,
+                        "holds": holds,
+                    }
+                )
+
+    dead_party_cnt = sum(1 for a in party.actors.values() if not a.is_alive)
+    retainer_crisis = dead_party_cnt > encounter.last_party_casualty_count or (
+        retainer_rusted and not encounter.retainer_gear_crisis_checked
+    )
+    if dead_party_cnt > encounter.last_party_casualty_count:
+        encounter.last_party_casualty_count = dead_party_cnt
+    if retainer_rusted:
+        encounter.retainer_gear_crisis_checked = True
+
+    if retainer_crisis:
         for actor in party.living_members():
-            if not actor.is_retainer:
+            if not actor.is_retainer or actor.shaken_fled:
                 continue
             mod = 0
             auto_desert = False
@@ -660,11 +801,119 @@ def _check_morale_table213(encounter: Encounter, party: Party, rng: DiceStream, 
                     break
             if never:
                 continue
-            roll = rng.roll(6, 2)[0] + mod
-            holds = (not auto_desert) and (roll > break_max)
-            retainer_events.append({"actor_id": actor.actor_id, "roll": roll, "holds": holds})
+            raw_roll = rng.roll(6, 2)[0]
+            roll = max(2, min(12, raw_roll + mod))
+            band = _lookup_morale_band(roll, ruleset)
+            holds = (not auto_desert) and (not bool(band["breaks"]))
+            if not holds:
+                actor.shaken_fled = True
+                if auto_desert:
+                    actor.conditions["desert_at_surface"] = True
+            retainer_events.append(
+                {
+                    "actor_id": actor.actor_id,
+                    "raw_roll": raw_roll,
+                    "loyalty_mod": mod,
+                    "roll": roll,
+                    "outcome": "deserted" if auto_desert else str(band["outcome"]),
+                    "holds": holds,
+                    "shaken_fled": actor.shaken_fled,
+                }
+            )
 
     return {"monster_morale": morale_events, "retainer_morale": retainer_events}
+
+
+def resolve_parley(
+    party: Party,
+    encounter: Encounter,
+    rng: DiceStream,
+    ruleset: Ruleset,
+    approach: str = "friendly",
+    offer_gp: int = 0,
+    situational_mod: int = 0,
+    reason: str = "",
+) -> dict[str, Any]:
+    """Resolve one pre-combat or mid-stalemate negotiation using 1974 2d6 reaction rules."""
+    if not encounter.active:
+        raise ValueError("No active encounter to parley with")
+    if situational_mod < -2 or situational_mod > 2:
+        raise ValueError("situational_mod must be within [-2, +2]")
+    if situational_mod != 0 and not reason.strip():
+        raise ValueError("Non-zero situational_mod requires a logged reason")
+    if offer_gp < 0:
+        raise ValueError("offer_gp must be non-negative")
+    if encounter.parley_locked or encounter.reaction in ("hostile", "attack_immediate"):
+        return {
+            "parley": "refused_hostile",
+            "reaction": encounter.reaction,
+            "encounter_active": encounter.active,
+        }
+    if encounter.parley_attempts >= 2 or (
+        encounter.parley_attempts == 1 and (encounter.reaction != "uncertain" or offer_gp <= 0)
+    ):
+        encounter.parley_locked = True
+        return {
+            "parley": "refused_no_retry",
+            "reaction": encounter.reaction,
+            "reason": "Retry after uncertain parley requires a positive bribe offer on second attempt only",
+            "encounter_active": encounter.active,
+        }
+    if offer_gp > 0:
+        avail_gp = sum(a.coins_summary()["gp"] for a in party.living_members())
+        if avail_gp < offer_gp:
+            raise ValueError(f"Party carries only {avail_gp} gp in coins, cannot offer {offer_gp} gp")
+
+    encounter.parley_attempts += 1
+    _, cha_mod = ruleset.charisma_stats(party.leader().abilities["cha"])
+    bribe_mod = 2 if offer_gp >= 50 else (1 if offer_gp >= 10 else 0)
+    raw_2d6 = rng.roll(6, 2)[0]
+    total_2d6 = max(2, min(12, raw_2d6 + cha_mod + bribe_mod + situational_mod))
+    rx_rows = ruleset.combat["npc_reaction_2d6"] if encounter.is_npc_group else ruleset.combat["monster_reaction_2d6"]
+    rx_outcome = "uncertain"
+    for row in rx_rows:
+        if row["min"] <= total_2d6 <= row["max"]:
+            rx_outcome = row["outcome"]
+            break
+
+    encounter.reaction = rx_outcome
+    paid_gp = 0
+    if rx_outcome in ("positive", "agreeable", "enthusiastic"):
+        encounter.active = False
+        encounter.truce = True
+        parley_state = "truce"
+        rem = offer_gp
+        for actor in party.living_members():
+            if rem <= 0:
+                break
+            held = actor.coins_summary()["gp"]
+            take = min(rem, held)
+            if take > 0:
+                party._extract_physical(actor, gp=take)
+                paid_gp += take
+                rem -= take
+    elif rx_outcome in ("hostile", "attack_immediate"):
+        encounter.parley_locked = True
+        parley_state = "refused_hostile"
+    else:
+        if encounter.parley_attempts >= 2:
+            encounter.parley_locked = True
+        parley_state = "stalled"
+
+    return {
+        "parley": parley_state,
+        "approach": approach,
+        "raw_roll": raw_2d6,
+        "cha_mod": cha_mod,
+        "bribe_mod": bribe_mod,
+        "situational_mod": situational_mod,
+        "reason": reason,
+        "total_roll": total_2d6,
+        "reaction": encounter.reaction,
+        "bribe_paid_gp": paid_gp,
+        "encounter_active": encounter.active,
+        "truce": encounter.truce,
+    }
 
 
 def _attempt_dungeon_evasion(
@@ -675,21 +924,35 @@ def _attempt_dungeon_evasion(
     rng: DiceStream,
     ruleset: Ruleset,
     distraction_drop: bool,
+    escape_exit_id: str | None = None,
 ) -> dict[str, Any]:
     cur = dungeon.current_node()
-    escape_exit = next((ex for ex in cur.exits if ex.get("target_id") is not None), None)
+    known_exits = [
+        ex for ex in cur.exits
+        if ex.get("target_id") is not None
+        and (not ex.get("is_secret") or ex.get("secret_found"))
+        and ex.get("door_state", "open") not in ("locked", "barred", "stuck")
+    ]
+    if escape_exit_id is not None:
+        escape_exit = next((ex for ex in known_exits if ex["exit_id"] == escape_exit_id), None)
+        if escape_exit is None:
+            raise ValueError(f"Exit {escape_exit_id!r} is not an open explored escape route from {cur.node_id}")
+    else:
+        escape_exit = next((ex for ex in known_exits if ex.get("traversed")), known_exits[0] if known_exits else None)
     if escape_exit is None:
         return {"escaped": False, "reason": "no_known_escape_route"}
 
-    party_speed = party.party_feet_per_turn(ruleset)
+    party_speed = turn_state.effective_feet_per_turn(party, ruleset)
     mon_speed = min((m.move_in * 20 for m in encounter.living_monsters()), default=120)
     roll = rng.randint(1, 6)
     evade_max = int(ruleset.exploration["checks"]["pursuit_distraction_d6_max" if distraction_drop else "pursuit_evade_d6_max"])
     if party_speed > mon_speed:
-        evade_max += 1
+        evade_max = min(5, evade_max + 1)
     escaped = roll <= evade_max
     if escaped:
         encounter.active = False
+        encounter.surprise_party = False
+        encounter.surprise_monsters = False
         if encounter.living_monsters():
             cur.lingering_encounter = encounter
         dungeon.enter_node(dungeon.nodes[escape_exit["target_id"]], deck=None)
@@ -716,6 +979,7 @@ def resolve_combat_round(
     rng_bank: RngBank,
     ruleset: Ruleset,
     sensed_nodes: set[str] | None = None,
+    situational_mod: int = 0,
 ) -> dict[str, Any]:
     """Resolve one complete 6-step combat round where every living side acts."""
     if not encounter.active:
@@ -728,19 +992,33 @@ def resolve_combat_round(
     by_actor_intent = {str(it["actor_id"]): it for it in intents}
     living_pcs = [
         a for a in party.living_members()
-        if int(a.conditions.get("paralyzed_turns", 0)) == 0
+        if int(a.conditions.get("paralyzed_turns", 0)) == 0 and not a.shaken_fled
     ]
 
-    # Pre-check if entire party declares flee
-    if living_pcs and all(by_actor_intent.get(a.actor_id, {}).get("action") == "flee" for a in living_pcs):
+    hostile_surprise = (
+        encounter.round_num == 1
+        and encounter.surprise_party
+        and not encounter.surprise_monsters
+        and encounter.reaction in ("hostile", "attack_immediate")
+    )
+
+    # Pre-check if entire party declares flee (forbidden during hostile surprise round!)
+    if not hostile_surprise and living_pcs and all(by_actor_intent.get(a.actor_id, {}).get("action") == "flee" for a in living_pcs):
         distraction = any(bool(by_actor_intent.get(a.actor_id, {}).get("distraction_drop", False)) for a in living_pcs)
-        evade = _attempt_dungeon_evasion(party, encounter, dungeon, turn_state, combat_rng, ruleset, distraction)
+        escape_exit_id = next((it.get("escape_exit_id") for it in intents if it.get("escape_exit_id")), None)
+        evade = _attempt_dungeon_evasion(
+            party, encounter, dungeon, turn_state, combat_rng, ruleset, distraction, escape_exit_id=escape_exit_id
+        )
         if evade["escaped"]:
             return {"round_completed": encounter.round_num, "flee": evade, "encounter_active": False, "pursuit_exhaustion": True}
         # Failed retreat: monsters make parting strikes!
+        encounter.engaged = True
         parting = []
         for mon in list(encounter.living_monsters()):
-            tgt = combat_rng.choice(party.living_members())
+            avail_targets = party.living_members()
+            if not avail_targets:
+                break
+            tgt = combat_rng.choice(avail_targets)
             for ai in range(mon.attacks):
                 if not tgt.is_alive:
                     break
@@ -756,18 +1034,24 @@ def resolve_combat_round(
 
     init_party = combat_rng.randint(1, 6)
     init_mon = combat_rng.randint(1, 6)
-    # Handle Round-1 Surprise
-    if encounter.round_num == 1 and (encounter.surprise_monsters != encounter.surprise_party):
-        if encounter.surprise_monsters:
-            init_party, init_mon = 6, 0
-        else:
-            init_party, init_mon = 0, 6
+    surprise_intents_ignored = False
+    if hostile_surprise:
+        init_party, init_mon = 0, 6
+        surprise_intents_ignored = any(
+            by_actor_intent.get(a.actor_id, {}).get("action", "wait") != "wait" for a in living_pcs
+        )
+    elif encounter.round_num == 1 and encounter.surprise_monsters and not encounter.surprise_party:
+        init_party, init_mon = 6, 0
 
     pc_results: list[dict[str, Any]] = []
     mon_results: list[dict[str, Any]] = []
-    parry_map = {a.actor_id: True for a in living_pcs if by_actor_intent.get(a.actor_id, {}).get("action") == "parry"}
+    parry_map = (
+        {} if hostile_surprise
+        else {a.actor_id: True for a in living_pcs if by_actor_intent.get(a.actor_id, {}).get("action") == "parry"}
+    )
     cast_interrupted: set[str] = set()
     pc_took_damage: set[str] = set()
+    retainer_rusted = False
 
     def _run_pc_phase(sim_snap: dict[str, bool] | None = None) -> None:
         for actor in living_pcs:
@@ -833,6 +1117,16 @@ def resolve_combat_round(
                 pc_results.append({"actor_id": actor.actor_id, "action": "spell", **sres})
                 continue
             if act == "missile":
+                if encounter.engaged:
+                    has_screen = any(
+                        other.actor_id != actor.actor_id
+                        and by_actor_intent.get(other.actor_id, {}).get("action", "melee") in ("melee", "parry")
+                        for other in living_pcs
+                    )
+                    if not has_screen:
+                        raise ValueError(
+                            f"Actor {actor.actor_id!r} cannot fire missile weapon while directly engaged without a melee screen"
+                        )
                 living = encounter.living_monsters()
                 target = next((m for m in living if m.instance_id == intent.get("target_id")), living[0])
                 shots = 2 if (actor.missile_weapon_id in ("short_bow", "long_bow", "composite_bow") and actor.level >= 1) else 1
@@ -845,19 +1139,20 @@ def resolve_combat_round(
                         target = cur_l[0]
                     sr = resolve_missile_attack(actor, target, encounter.distance_ft, combat_rng, ruleset, extra_hit_mod=env_hit_mod)
                     if sr.get("hit") and not sr.get("target_alive"):
-                        encounter.slain_xp += target.xp_value
+                        _award_defeated_xp(encounter, target)
                     shot_res.append({"target_id": target.instance_id, **sr})
                 pc_results.append({"actor_id": actor.actor_id, "action": "missile", "attacks": shot_res})
                 continue
 
             # Default melee attack (with WC flurry + FM Level-1 sweep)
+            encounter.engaged = True
             living = encounter.living_monsters()
             target = next((m for m in living if m.instance_id == intent.get("target_id")), living[0])
             is_fm = actor.char_class in ("fighting_man", "dwarf", "halfling") or (
                 actor.char_class == "elf" and actor.xp_target_class == "fighting_man"
             )
             sweep_count = actor.level if (is_fm and target.sweep_eligible and actor.level > 1) else 0
-            wc_count, _, _, _ = _wc_pair_modifiers(actor.weapon_id, target.weapon_id, encounter.round_num, ruleset) if not actor.weapon_broken else (1, False, False, 0)
+            wc_count, _, _, _ = _wc_pair_modifiers(actor.weapon_id, None if target.weapon_id is None else target.weapon_id, encounter.round_num, ruleset) if not actor.weapon_broken else (1, False, False, 0)
             attacks_allowed = max(sweep_count, wc_count)
             hits = []
             for idx in range(attacks_allowed):
@@ -874,11 +1169,13 @@ def resolve_combat_round(
                 if split is not None and len(encounter.monsters) < 8:
                     encounter.monsters.append(split)
                 if res.get("hit") and not res.get("target_alive"):
-                    encounter.slain_xp += cur_t.xp_value
-                hits.append({"target_id": cur_t.instance_id, **res})
+                    _award_defeated_xp(encounter, cur_t)
+                hits.append({"target_id": cur_t.instance_id, "wc_attacks": attacks_allowed, **res})
             pc_results.append({"actor_id": actor.actor_id, "action": "melee", "attacks": hits})
 
     def _run_monster_phase(sim_snap: dict[str, bool] | None = None, zombies_only: bool = False, non_zombies_only: bool = False) -> None:
+        nonlocal retainer_rusted
+        mon_morale_bonus = encounter.morale_bonus_next_round
         for mon in list(encounter.monsters):
             if not mon.is_alive and not (sim_snap and sim_snap.get(mon.instance_id)):
                 continue
@@ -890,18 +1187,20 @@ def resolve_combat_round(
             if non_zombies_only and is_slow:
                 continue
 
-            targets = [a for a in party.actors.values() if a.is_alive or (sim_snap and sim_snap.get(a.actor_id))]
+            encounter.engaged = True
+            targets = [a for a in party.actors.values() if (a.is_alive and not a.shaken_fled) or (sim_snap and sim_snap.get(a.actor_id))]
             if not targets:
                 break
             target = combat_rng.choice(targets)
             wc_count = 1
             if mon.weapon_id:
-                wc_count, _, _, _ = _wc_pair_modifiers(mon.weapon_id, target.weapon_id, encounter.round_num, ruleset)
+                def_wep = None if target.weapon_broken else target.weapon_id
+                wc_count, _, _, _ = _wc_pair_modifiers(mon.weapon_id, def_wep, encounter.round_num, ruleset)
             atk_count = max(mon.attacks, wc_count)
 
             for ai in range(atk_count):
                 if not target.is_alive and not (sim_snap and sim_snap.get(target.actor_id)):
-                    avail = party.living_members()
+                    avail = [a for a in party.living_members() if not a.shaken_fled]
                     if not avail:
                         break
                     target = combat_rng.choice(avail)
@@ -914,9 +1213,13 @@ def resolve_combat_round(
                     if can_parry:
                         parry_pen = int(ruleset.combat["weapon_class_rules"]["parry_penalty"])
 
-                res = resolve_monster_melee_attack(mon, target, combat_rng, ruleset, extra_hit_mod=parry_pen, attack_idx=ai)
+                res = resolve_monster_melee_attack(
+                    mon, target, combat_rng, ruleset, extra_hit_mod=parry_pen + mon_morale_bonus, attack_idx=ai
+                )
                 if res.get("hit"):
                     pc_took_damage.add(target.actor_id)
+                    if target.is_retainer and any(sp.get("kind") == "rust_metal" and not sp.get("no_metal_remaining") for sp in res.get("special_effects", [])):
+                        retainer_rusted = True
                     if parry_pen < 0 and delta >= int(ruleset.combat["weapon_class_rules"]["break_on_parry_hit_delta"]):
                         target.weapon_broken = True
                         res["defender_weapon_broken"] = True
@@ -924,17 +1227,16 @@ def resolve_combat_round(
                     # Parry-induced miss allows defender immediate counter-attack!
                     counter = resolve_actor_melee_attack(target, mon, combat_rng, ruleset, extra_hit_mod=env_hit_mod)
                     if counter.get("hit") and not counter.get("target_alive"):
-                        encounter.slain_xp += mon.xp_value
+                        _award_defeated_xp(encounter, mon)
                     res["counter_attack"] = counter
-                mon_results.append({"monster_id": mon.instance_id, "target_id": target.actor_id, **res})
+                mon_results.append({"monster_id": mon.instance_id, "target_id": target.actor_id, "wc_attacks": atk_count, **res})
 
     # Round order: Surprise OR WC priority OR d6 initiative
     simultaneous = (init_party == init_mon) and init_party > 0 and init_mon > 0
-    if encounter.round_num == 1 and (encounter.surprise_monsters != encounter.surprise_party):
-        if encounter.surprise_monsters:
-            _run_pc_phase()
-        else:
-            _run_monster_phase()
+    if hostile_surprise:
+        _run_monster_phase()
+    elif encounter.round_num == 1 and encounter.surprise_monsters and not encounter.surprise_party:
+        _run_pc_phase()
     elif simultaneous:
         pc_snap = {a.actor_id: a.is_alive for a in party.actors.values()}
         mon_snap = {m.instance_id: m.is_alive for m in encounter.monsters}
@@ -961,6 +1263,9 @@ def resolve_combat_round(
             _run_pc_phase()
         _run_monster_phase(zombies_only=True)
 
+    # Clear one-round press_advantage bonus before checking morale for next round
+    encounter.morale_bonus_next_round = 0
+
     # End-of-round monster regeneration
     for mon in encounter.living_monsters():
         if "regenerates_1hp_round" in mon.special and mon.hp < mon.max_hp:
@@ -972,8 +1277,10 @@ def resolve_combat_round(
                 mon.fled = True
                 encounter.satiated = True
 
-    morale = _check_morale_table213(encounter, party, combat_rng, ruleset)
-    if not encounter.living_monsters() or not party.living_members():
+    morale = _check_morale_table213(
+        encounter, party, combat_rng, ruleset, situational_mod=situational_mod, retainer_rusted=retainer_rusted
+    )
+    if not encounter.living_monsters() or not [a for a in party.living_members() if not a.shaken_fled]:
         encounter.active = False
 
     completed = encounter.round_num
@@ -981,6 +1288,9 @@ def resolve_combat_round(
     return {
         "round_completed": completed,
         "initiative": {"party": init_party, "monsters": init_mon, "simultaneous": simultaneous},
+        "surprise_round": "monsters_ambush" if hostile_surprise else ("party_ambush" if (completed == 1 and encounter.surprise_monsters and not encounter.surprise_party) else None),
+        "surprise_intents_ignored": surprise_intents_ignored,
+        "engaged": encounter.engaged,
         "party_actions": pc_results,
         "monster_actions": mon_results,
         "morale_checks": morale,

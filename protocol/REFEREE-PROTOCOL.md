@@ -1,49 +1,82 @@
 # AI Referee Operating Procedure
 
-`osr-referee-1974` enforces a hard separation between **narration/intent translation** (AI Referee) and **arithmetic, randomness, state transitions, and campaign persistence** (`osr_referee`).
+`osr-referee-1974` separates **narrative framing and player-intent parsing** (AI Referee) from **PRNG streams, combat arithmetic, encumbrance, clocks, and hash-chained persistence** (`osr_referee`).
 
 ## Core Invariants
 
-1. **No Number Originates in the Model:** Never roll dice, compute modifiers, adjust HP, spawn monsters, invent trap damage, or set movement speeds outside `RefereeSession.dispatch(...)`. Public dispatch rejects forbidden caller parameters (`force_monster_id`, `force_count`, `damage`, `range_ft`, `loud_noise`).
-2. **Pre-Committed Oracle (`oracle_yes_no`):** Declare `likelihood`, `ability_shift` (`-1`/`0`/`+1`), `reason`, `beneficiary` (`"party"`/`"foe"`/`"neutral"`), and canonical `fact_key` before rolling. Duplicate `fact_key` queries roll back and log `refused_oracle_duplicate`. Bound complication effects execute directly on the turn/light clock.
-3. **Deferred Sealed Commitments (`SealedDeck`):** Salted SHA-256 commitments bind at `session_init`. `pregen_for_info_spell` never reveals cards; cards unlock with cryptographic proofs strictly when the party physically enters a `contents == 18` or `trap == 20` room.
-4. **Information Boundary (`player_view` vs `referee_view`):** Expose `session.player_view()` only; inspect `session.referee_view()` only for nodes unlocked by divination spells or successful `listen_door`. Never surface raw monster HP, morale, hidden retainer loyalty, or unvisited rooms.
-5. **Surface vs Dungeon Phase:** Party creation/equipment (`buy_gear`, `add_retainer`, `set_elf_role`, `level_up`, `rest_day`, `apply_heir`) executes only at `"surface"`. Call `enter_dungeon` to delve, walk back via explored exits (`_BACK` or named exits) to `N000`, and call `return_to_surface` when safe to bank wealth and settle XP.
-6. **Atomic Ledger & CLI Persistence:** Failed commands roll back both state and RNG counters cleanly. Save `session.ledger.to_jsonl()` after each command or invoke `python3 -m osr_referee {init,dispatch,view,audit}`.
+1. **Zero LLM Arithmetic:** Roll abilities, hit points, attacks, damage, saves, reaction checks, morale, turning, clues, coin weights, and experience strictly inside `RefereeSession.dispatch(...)` or CLI `dispatch`. Never pass forbidden caller overrides (`force_monster_id`, `force_count`, `damage`, `range_ft`, `loud_noise`).
+2. **Pre-Committed Judgment Valves:**
+   - World-fact uncertainties go through `oracle_yes_no` with declared `likelihood`, `ability_shift`, `reason`, `beneficiary`, and unique `fact_key`.
+   - Situational adjustments on `parley`, `combat_round` morale, `add_retainer`, and `sweeten_hire` accept a bounded `situational_mod` in `-2..+2` paired with a mandatory `reason` string; the ledger audits skew automatically.
+3. **Information Boundary (`view` vs `referee-view`):**
+   - `view` (`player_view()`) exposes party abilities, per-actor coins/containers/items, `effective_feet_per_turn`, `encumbrance_bands` (`750/1000/1500/3000`), `legal_actions`, `current_room.read_aloud`, `on_enter_clues`, `features_available`, untraversed exit fog (`explored: false`), coarse monster handles (`monsters[]`), and `threat_readout`.
+   - `referee-view` exposes `current_node_referee_notes` and `sensed_nodes` unlocked by listening or divination—never unread rooms or unrevealed `SealedDeck` cards.
+4. **Atomic Replayable Ledger:** Failed commands roll back state and PRNG counters cleanly (`session_init` records rolled starting gold, kit charge, ability scores, and HP dice).
 
-## Expedition Loop
+## CLI Quick Reference
 
-1. **Surface Setup:** Inspect `player_view()` -> equip supplies (`buy_gear` for `torches_6`, `arrows_20`, `silver_dagger`, armor, containers) -> recruit starter troupe (`add_retainer`, max 2 free starters capped by CHA) -> select Elf career (`set_elf_role`) -> `prepare_spells`.
-2. **Enter & Delve:** Call `enter_dungeon`. Present `current_room.visible_exits` (`exit_id`, doors, stairs) to the player. Traverse via `move_to(exit_id=...)` (cannot skip stuck doors or active encounters, cannot map new rooms in darkness).
-3. **Traps, Secrets & Loot:** Entry resolves room traps automatically. If rooms hold unguarded/cleared coins, call `take_treasure` explicitly after any fight ends. Use `listen_door`, `force_door`, `search_secret` (`2/6` default, `4/6` Elf), `disarm_trap`, and `rest_turn`.
-4. **Unified Combat (`combat_round`):** On spawn, state only `observable` fair-warning clues (count, visible weapons/armor, `clues`, `reaction`, `distance_ft`). Run `parley` if non-hostile or pass per-actor `intents` to `combat_round` (`melee`, `missile`, `spell`, `turn`, `parry`, `flee`, `wait`). Both sides act symmetrically under Weapon Class tempo, parry breakage/counter-strikes, monster specials, and Table 2.13 morale.
-5. **Retreat & Surface Settlement:** Return to `N000` -> `return_to_surface` banks `gp + sp/10 + gems` + `pending_monster_xp` (`1.0` per PC share, `0.5` per retainer share, adjusted by prime requisite). Run `audit_session(session.ledger, session.deck)` at session end.
+Set environment defaults to avoid repeating file paths:
 
-## Dispatch Action Reference
+```bash
+export OSR_LEDGER=/path/to/session.jsonl
+export OSR_MODULE=/path/to/module.json   # omit for procedural dungeon mode
+```
 
-| Action | Phase | Required Parameters | Notes |
-| --- | --- | --- | --- |
-| `add_retainer` | Surface | `retainer_id`, `name` | `free_starter` up to 2; paid hires cost 50 gp |
-| `buy_gear` | Surface | `item_id` | Optional `actor_id`, `qty`; debits banked gold |
-| `set_elf_role` | Surface | `actor_id`, `role` | `"fighting_man"` or `"magic_user"` |
-| `prepare_spells` | Surface | `actor_id`, `spell_ids` | Enforces class lists & slot quotas |
-| `level_up` | Surface | `actor_id` | Capped per class; Method II keep-if-higher preserving wounds |
-| `rest_day` | Surface | — | Optional `days`; Day 1 heals 0, Day 2+ heals 1 HP/day |
-| `promote_retainer` | Surface/Leader Dead | `retainer_id` | Promotes living retainer to party leader |
-| `apply_heir` | Surface | `heir_id`, `name` | Requires dead leader; applies 10% estate tax |
-| `enter_dungeon` | Surface | — | Enters `N000` and lights carried torch/lantern |
-| `light_source` | Dungeon | `source` | Ignites carried `"torch"` or `"lantern"` |
-| `move_to` | Dungeon | `exit_id` (or `exit_index`) | Bidirectional graph movement; calculates turn cost |
-| `take_treasure` | Dungeon | — | Claims room hoard only when no encounter active |
-| `disarm_trap` | Dungeon | — | 1–3/6 disarm chance on active room trap |
-| `search_secret` | Dungeon | — | `2/6` (or `4/6` Elf) reveals secret exits + advances turn |
-| `listen_door` | Dungeon | `exit_id` | `2/6` demihuman / `1/6` human + advances turn |
-| `force_door` | Dungeon | `exit_id` | `1–2/6` open + triggers loud-noise wandering check |
-| `rest_turn` | Dungeon | — | Clears `rest_debt` + triggers wandering check |
-| `drop_containers` | Any | `actor_id` | Drops backpacks/sacks to regain lighter speed |
-| `parley` | Dungeon | — | Attempts truce during non-hostile encounter |
-| `combat_round` | Dungeon | `intents` | Unified 6-step round (melee/missile/spell/turn/parry/flee) |
-| `cast_spell` | Out of Combat | `actor_id`, `spell_id` | Consumes prepared slot; optional `target_ids`, `reversed` |
-| `oracle_yes_no` | Any | `question`, `likelihood`, `reason`, `beneficiary`, `fact_key` | Committed 7-tier resolution + bound twists |
-| `oracle_spark` | Any | — | Two-word verb/aspect seed |
-| `return_to_surface` | Dungeon (`N000`) | — | Must stand at entrance; settles gold + XP |
+Subcommands:
+- `python3 -m osr_referee init --seed <seed> [--party-json party.json] [--pretty]`
+- `python3 -m osr_referee dispatch --command-id <id> --action <action> --params '<json>' [--view] [--pretty]`
+- `python3 -m osr_referee view [--pretty]`
+- `python3 -m osr_referee referee-view [--node-id <id>] [--pretty]`
+- `python3 -m osr_referee audit [--pretty]`
+
+## Complete Dispatch Action Reference
+
+### Surface Preparation & Succession
+| Action | Required Params | Key Optional Params & Behavior |
+| --- | --- | --- |
+| `buy_gear` | `item_id` | `actor_id`, `qty`. Rejects duplicate armor; moves previous intact weapon to `items`; keeps flat `80 cn` miscellaneous allowance. |
+| `add_retainer` | `retainer_id`, `name` | `free_starter` (up to 2 free). Paid hires deduct `10 gp` recruiting expense upfront, roll `2d6 + CHA + offer_mod + situational_mod`, and charge `offer_gp` (`default 50`) + `monthly_wage_gp` (`default 5`) only if accepted. `Uncertain` stays open for `sweeten_hire`. |
+| `sweeten_hire` | `retainer_id`, `offer_gp` | One follow-up offer at least `+25 gp` higher on an `Uncertain` candidate without another recruiting expense. |
+| `set_elf_role` | `actor_id`, `role` | Switches Elf between `"fighting_man"` and `"magic_user"` between delves. |
+| `prepare_spells` | `actor_id`, `spell_ids` | Enforces class lists and prepared slot limits. |
+| `rest_day` | — | `days`. Day 1 heals `0`, Day 2+ heals `1 HP/day` and ticks retainer days toward monthly wages. |
+| `level_up` | `actor_id` | Keep-if-higher Method II reroll preserving current wounds. |
+| `promote_retainer` | `retainer_id` | Promotes living retainer to party leader when on surface or after leader falls. |
+| `apply_heir` | `heir_id`, `name` | `char_class`. Valid on surface OR immediately after a TPK (`10%` estate tax). |
+
+**Gear & Weapon Catalog IDs:**
+- Armor: `no_armor`, `shield_only`, `leather`, `leather_shield`, `chain`, `chain_shield`, `plate`, `plate_shield`
+- Melee: `dagger`, `hand_axe`, `mace`, `sword`, `battle_axe`, `morning_star`, `flail`, `spear`, `pole_arm`, `halberd`, `two_handed_sword`, `lance`, `pike`, `club`, `staff`, `silver_dagger`
+- Missile & Ammo: `short_bow`, `long_bow`, `composite_bow` (`arrows_20`), `light_crossbow`, `heavy_crossbow` (`quarrels_30`)
+- Gear: `backpack`, `large_sack`, `small_sack`, `torches_6`, `lantern`, `oil_flask`, `rations_standard_week`, `rations_iron_week`, `rope_50ft`, `pole_10ft`, `spikes_12`, `holy_water`, `mirror_steel`, `wooden_cross`, `silver_cross`
+
+### Dungeon Exploration & Logistics
+| Action | Required Params | Notes |
+| --- | --- | --- |
+| `enter_dungeon` | — | Optional `light_source` (`"torch"`/`"lantern"`; lantern requires owning `lantern` + `oil_flasks > 0`), `entry_node_id`. |
+| `move_to` | `exit_id` or `exit_index` | Computes turn cost from `effective_feet_per_turn` (fatigue halves speed when `rest_debt > 5`). Marks exits `traversed`. |
+| `search_room` | — | `actor_id`. Always rolls `1d6` (`2/6`, `4/6` Elf), discovers room clues/keys and secret doors, costs 1 turn. |
+| `search_secret` | — | `actor_id`. Same `1d6` check focused on secret doors. |
+| `listen` / `listen_door` | — | Optional `exit_id`/`exit_index` (room-wide when omitted). `1/6` human, `2/6` demihuman, costs 1 turn. |
+| `examine` | `feature_id` | Inspects an interactive feature listed in `current_room.features_available`. |
+| `force_door` | `exit_id` or `exit_index` | `1–2/6` on stuck doors; loud noise triggers extra wandering check; fails on `barred`/`unbashable` doors. |
+| `unlock_door` | `exit_id` or `exit_index` | Opens locked door when a living member carries matching `requires_key`. |
+| `disarm_trap` | — | `1–3/6` to disarm active room/chest trap; rolling `4–6` springs it. |
+| `take_treasure` | — | Optional `carrier_id`. Blocked while encounter is active or `truce` guards the hoard. Costs 1 turn when lifting `>= 100` coins. |
+| `transfer` | `from_actor_id`, `to_actor_id` | Optional `gp`, `ep`, `sp`, `cp`, `gems_count`, `item_id`, `oil_flasks`, `torches` between living members. |
+| `drop_treasure` | `actor_id` | Optional `gp`, `ep`, `sp`, `cp`, `gems_count`, `item_id`. Leaves reclaimable room cache. |
+| `drop_containers` | `actor_id` | Drops all containers on that actor immediately. |
+| `loot_fallen` | `from_actor_id` | Optional `to_actor_id`. Recovers coins, keys, items, lantern, oil, torches, and intact weapon from a dead member (1 turn). |
+| `light_source` / `extinguish_light` | `source` (on light) | Lights torch/lantern or extinguishes active light immediately. |
+| `rest_turn` | — | Clears `rest_debt` (`1` turn per `6` exploring). |
+| `answer_riddle` | `answer` | Resolves active room `riddle_gate`. |
+| `use_item` / `equip_weapon` | `item_id` / `weapon_id` | Uses healing potion (`1d6+1` HP) or equips carried spare melee weapon out of combat. |
+| `cast_spell` | `actor_id`, `spell_id` | Out-of-combat casting (`target_ids`, `reversed`); advances 1 turn in dungeon. |
+| `return_to_surface` | — | Valid from any `surface_exit`. Resets light/rest clocks, pays retainer treasure shares & accrued wages, banks remaining gp, settles `100 XP/HD` defeated-monster + `1 gp = 1 XP` treasure shares (`1.0` PC / `0.5` retainer, adjusted by prime requisite). |
+
+### Combat & Encounter Resolution
+- **`parley`:** Optional `approach`, `offer_gp`, `situational_mod` (`-2..+2`), `reason`. Uses `2d6 + CHA + bribe_mod + situational_mod`. Allows at most one follow-up bribe if `uncertain`. Truce closes hostility without awarding monster XP and leaves guarded room treasure protected.
+- **`combat_round`:** `intents: [{"actor_id": ..., "action": ...}]` plus optional `situational_mod` & `reason` for morale. Supported actor `action`s:
+  - `melee` (optional `target_id`), `missile` (optional `target_id`; requires unengaged front screen if `engaged: true`), `parry`, `turn` (Cleric vs undead), `spell` (`spell_id`, optional `target_id`, `reversed`), `use_item` (`item_id`), `equip_weapon` (`weapon_id`), `wait`, `flee` (optional `distraction_drop: true`, `escape_exit_id`; blocked during Round-1 hostile surprise, `1–4/6` base evasion or `1–5/6` faster/distracted).
+- **`combat_until`:** Runs up to `max_rounds` (`10`) of identical `intents`, halting automatically on encounter end, reinforcements, casualty or `hp <= stop_hp`, weapon breakage, or monster special effects.
+- **Morale & XP:** At most one monster `2d6` check per casualty round returning graded bands (`chaotic_rout`, `orderly_retreat`, `continue`, `press_advantage`). Slain, dispelled, and routed monsters award full `100 XP / HD` pools; truce awards `0`. Failed retainer morale sets `shaken_fled: true` until surfaced.

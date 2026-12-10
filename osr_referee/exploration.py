@@ -22,6 +22,7 @@ class TurnState:
     light_turns_remaining: int = 0
     magic_light_turns: int = 0
     permanent_light: bool = False
+    light_carrier_id: str | None = None
     wandering_checks_total: int = 0
 
     def is_fatigued(self, ruleset: Ruleset) -> bool:
@@ -42,24 +43,50 @@ class TurnState:
                     actor.torches -= 1
                     self.light_source = "torch"
                     self.light_turns_remaining = int(ruleset.exploration["light_sources"]["torch"]["turns"])
+                    self.light_carrier_id = actor.actor_id
                     return True
-                if src == "lantern" and actor.oil_flasks > 0:
+                if src == "lantern" and actor.has_lantern and actor.oil_flasks > 0:
                     actor.oil_flasks -= 1
                     self.light_source = "lantern"
                     self.light_turns_remaining = int(ruleset.exploration["light_sources"]["lantern"]["turns"])
+                    self.light_carrier_id = actor.actor_id
                     return True
+        self.light_carrier_id = None
         return False
 
     def light_new_source(self, party: Party, source: str, ruleset: Ruleset) -> bool:
         return self._consume_party_fuel(party, source, ruleset)
 
-    def move_turn_cost(self, distance_ft: int, party: Party, ruleset: Ruleset) -> int:
+    def extinguish_light(self) -> dict[str, Any]:
+        prev = self.light_source
+        self.light_source = "none"
+        self.light_turns_remaining = 0
+        self.magic_light_turns = 0
+        self.permanent_light = False
+        self.light_carrier_id = None
+        return {"extinguished": True, "previous_source": prev, "in_darkness": True}
+
+    def reset_surface_clocks(self) -> None:
+        self.extinguish_light()
+        self.rest_debt = 0
+
+    def effective_feet_per_turn(self, party: Party, ruleset: Ruleset) -> int:
+        if not party.living_members():
+            return 0
         base_speed = party.party_feet_per_turn(ruleset)
         if base_speed <= 0:
-            raise ValueError("Party is overloaded above 3,000 cn and cannot move until weight is dropped")
+            return 0
         if self.is_fatigued(ruleset):
             mult = float(ruleset.exploration["rest_rules"]["fatigue_speed_multiplier"])
-            base_speed = max(10, int(base_speed * mult))
+            return max(10, int(base_speed * mult))
+        return base_speed
+
+    def move_turn_cost(self, distance_ft: int, party: Party, ruleset: Ruleset) -> int:
+        if not party.living_members():
+            raise ValueError("All party members are dead; use apply_heir to continue")
+        base_speed = self.effective_feet_per_turn(party, ruleset)
+        if base_speed <= 0:
+            raise ValueError("Party is overloaded above 3,000 cn and cannot move until weight is dropped")
         return max(1, math.ceil(max(10, distance_ft) / base_speed))
 
     def advance_turns(
@@ -78,11 +105,18 @@ class TurnState:
         rolls: list[int] = []
         triggered = False
         relight_failed = False
+        light_event: dict[str, Any] | None = None
 
         for _ in range(max(1, count)):
             self.turn_num += 1
             self.campaign_turns_total += 1
             self.minutes_elapsed += int(ruleset.exploration["turn_minutes"])
+
+            if self.light_carrier_id and not self.permanent_light and self.magic_light_turns == 0:
+                carrier = party.actors.get(self.light_carrier_id)
+                if carrier is not None and not carrier.is_alive:
+                    self.light_turns_remaining = 0
+                    self.light_carrier_id = None
 
             if self.magic_light_turns > 0:
                 self.magic_light_turns -= 1
@@ -90,9 +124,13 @@ class TurnState:
                 self.light_turns_remaining -= 1
 
             if self.is_in_darkness() and auto_relight:
-                if not self._consume_party_fuel(party, self.light_source if self.light_source in ("torch", "lantern") else "torch", ruleset):
+                pref = self.light_source if self.light_source in ("torch", "lantern") else "torch"
+                if self._consume_party_fuel(party, pref, ruleset):
+                    light_event = {"kind": "refueled", "source": self.light_source, "carrier_id": self.light_carrier_id}
+                else:
                     self.light_source = "none"
                     relight_failed = True
+                    light_event = {"kind": "extinguished", "source": pref, "carrier_id": None}
 
             # Tick spell & paralysis durations
             for actor in party.living_members():
@@ -133,9 +171,11 @@ class TurnState:
             "fatigued": self.is_fatigued(ruleset),
             "light_source": "magic" if (self.permanent_light or self.magic_light_turns > 0) else self.light_source,
             "light_turns_remaining": self.light_turns_remaining,
+            "light_carrier_id": self.light_carrier_id,
             "magic_light_turns": self.magic_light_turns,
             "in_darkness": self.is_in_darkness(),
             "relight_failed": relight_failed,
+            "light_event": light_event,
             "wandering_rolls": rolls,
             "wandering_triggered": triggered,
         }
@@ -170,6 +210,9 @@ class TurnState:
         for _ in range(days):
             party.days_rested_consecutive += 1
             party.campaign_day += 1
+            for actor in party.living_members():
+                if actor.is_retainer:
+                    actor.days_since_paid += 1
             if party.days_rested_consecutive > delay:
                 for actor in party.living_members():
                     healed[actor.actor_id] += actor.apply_heal(rate)

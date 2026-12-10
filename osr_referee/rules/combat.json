@@ -140,7 +140,13 @@
   "morale_2d6": {
     "break_max": 7,
     "hold_min": 8,
-    "triggers": ["first_casualty", "half_down", "leader_falls"]
+    "triggers": ["first_casualty", "half_down", "leader_falls"],
+    "bands": [
+      {"min": 2, "max": 4, "outcome": "chaotic_rout", "breaks": true},
+      {"min": 5, "max": 7, "outcome": "orderly_retreat", "breaks": true},
+      {"min": 8, "max": 10, "outcome": "continue", "breaks": false},
+      {"min": 11, "max": 12, "outcome": "press_advantage", "breaks": false, "next_round_hit_bonus": 1}
+    ]
   },
   "weapon_class_rules": {
     "delta_ge_2_round1_first": true,

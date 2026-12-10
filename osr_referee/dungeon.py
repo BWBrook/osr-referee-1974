@@ -110,6 +110,11 @@ class DungeonNode:
     visited: bool = False
     label: str = ""
     description_brief: str = ""
+    read_aloud: str = ""
+    referee_notes: str = ""
+    features: dict[str, str] = field(default_factory=dict)
+    on_enter_clues: list[str] = field(default_factory=list)
+    treasure_guarded_by_truce: bool = False
     surface_exit: bool = False
     search_clues: list[dict[str, Any]] = field(default_factory=list)
     listen_clues: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -217,6 +222,8 @@ class DungeonGraph:
                         "requires_key": ex.get("requires_key"),
                         "unbashable": bool(ex.get("unbashable", False)),
                         "blocked_reason": ex.get("blocked_reason"),
+                        "visible_from": str(ex.get("visible_from", "")),
+                        "traversed": bool(ex.get("traversed", False)),
                     }
                 )
             clues = []
@@ -257,6 +264,10 @@ class DungeonGraph:
                 visited=(str(nid) == graph.current_node_id),
                 label=str(raw.get("label", nid)),
                 description_brief=str(raw.get("description_brief", "")),
+                read_aloud=str(raw.get("read_aloud", "")),
+                referee_notes=str(raw.get("referee_notes", "")),
+                features=dict(raw.get("features", {})),
+                on_enter_clues=list(raw.get("on_enter_clues", [])),
                 surface_exit=bool(raw.get("surface_exit", False)),
                 search_clues=clues,
                 listen_clues=copy.deepcopy(raw.get("listen_clues", {})),
@@ -671,6 +682,10 @@ class DungeonGraph:
         else:
             node = self.nodes[ex["target_id"]]
             first_visit = not node.visited
+        ex["traversed"] = True
+        for rex in node.exits:
+            if rex.get("target_id") == cur.node_id:
+                rex["traversed"] = True
         self.enter_node(node, deck)
         return node, first_visit
 
