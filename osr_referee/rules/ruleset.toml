@@ -103,7 +103,7 @@ id = "R-013"
 domain = "combat"
 status = "implemented"
 title = "Morale and Unified Combat Round"
-summary = "Every side declares intents and acts within unified combat_round phases with tied-initiative simultaneous blows and Table 2.13 morale checks (2d6 <= 7 breaks) on 1st casualty, half down, and leader falls."
+summary = "Every side declares intents and acts within unified combat_round phases with tied-initiative simultaneous blows and Table 2.13 morale checks on 1st casualty, half down, leader falls, solitary <=50% HP, and retainer gear-loss/casualty checks separating orderly withdrawal from surface rout."
 
 [[rules]]
 id = "R-014"
@@ -264,7 +264,7 @@ id = "R-036"
 domain = "combat"
 status = "implemented"
 title = "Dungeon Evasion and Pursuit"
-summary = "Break off combat using 90-ft sight/speed comparison and 1-2/6 interruption checks (1-3/6 with dropped food/coin distractions) moving back via an explored exit."
+summary = "Break off combat as a full party via 1-4/6 evasion (1-5/6 when faster or after spending an owned distraction item, rations, or coin) moving along an explored exit, or disengage individually via withdraw behind a front-rank screen."
 
 [[rules]]
 id = "R-037"

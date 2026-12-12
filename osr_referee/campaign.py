@@ -1,10 +1,10 @@
-"""Campaign directory resolution and sanitized player/referee session briefings."""
+"""Campaign directory resolution, separated output channels, and session briefings."""
 
 from __future__ import annotations
 
 import copy
-from pathlib import Path
 import os
+from pathlib import Path
 from typing import Any, Mapping
 
 from .protocol import RefereeSession, audit_session
@@ -16,11 +16,12 @@ def resolve_campaign_paths(
     ledger: Path | None = None,
     module: Path | None = None,
     sealed_deck: Path | None = None,
+    world_state: Path | None = None,
     party_json: Path | None = None,
     deck_secret: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Resolve ledger, module, sealed deck, and party paths with explicit-over-campaign precedence."""
+    """Resolve ledger, module, sealed deck, world-state, and party paths cleanly."""
     env_map = os.environ if env is None else env
     raw_campaign = str(campaign_dir) if campaign_dir is not None else env_map.get("OSR_CAMPAIGN", "")
     campaign_path = Path(raw_campaign) if raw_campaign.strip() else None
@@ -49,6 +50,14 @@ def resolve_campaign_paths(
     else:
         sealed_deck_path = None
 
+    raw_ws = str(world_state) if world_state is not None else env_map.get("OSR_WORLD_STATE", "")
+    if raw_ws.strip():
+        world_state_path: Path | None = Path(raw_ws)
+    elif campaign_path is not None and (campaign_path / "world_state.json").exists():
+        world_state_path = campaign_path / "world_state.json"
+    else:
+        world_state_path = None
+
     if party_json is not None:
         party_json_path: Path | None = party_json
     elif campaign_path is not None and (campaign_path / "party.json").exists():
@@ -61,9 +70,125 @@ def resolve_campaign_paths(
         "ledger_path": ledger_path,
         "module_path": module_path,
         "sealed_deck_path": sealed_deck_path,
+        "world_state_path": world_state_path,
         "party_json_path": party_json_path,
         "deck_secret": deck_secret,
     }
+
+
+def format_dispatch_channels(
+    action: str,
+    result: dict[str, Any],
+    before_view: dict[str, Any],
+    after_view: dict[str, Any],
+) -> dict[str, Any]:
+    """Separate player-safe observations, private referee mechanics, and state deltas."""
+    observed: dict[str, Any] = {"action": action, "ok": bool(result.get("ok", True))}
+    referee_mechanics: dict[str, Any] = {}
+    deltas: list[str] = []
+
+    if not result.get("ok", True):
+        observed["error"] = result.get("error")
+        observed["detail"] = result.get("detail")
+        return {"observed": observed, "referee_mechanics": {}, "delta": []}
+
+    for key in (
+        "node_id", "label", "read_aloud", "on_enter_clues", "found_clues", "granted_items",
+        "revealed_exits", "sound_clue", "answered", "correct", "effect", "taken", "returned_gp",
+        "note", "postures", "order", "ruling", "success",
+    ):
+        if key in result and result[key] not in (None, [], ""):
+            observed[key] = copy.deepcopy(result[key])
+    if "revealed_cards" in after_view and len(after_view["revealed_cards"]) > len(before_view.get("revealed_cards", [])):
+        observed["revealed_card"] = copy.deepcopy(after_view["revealed_cards"][-1])
+
+    enc = result.get("encounter") or result.get("reinforcements")
+    if isinstance(enc, dict):
+        observed["encounter"] = {
+            "clues": enc.get("clues"),
+            "weapons": enc.get("weapons"),
+            "distance_ft": enc.get("distance_ft"),
+            "surprise_party": enc.get("surprise_party"),
+            "surprise_monsters": enc.get("surprise_monsters"),
+            "monsters": enc.get("monsters"),
+        }
+        referee_mechanics["encounter_open"] = {
+            "reaction": enc.get("reaction"),
+            "opening_status": enc.get("opening_status"),
+            "threat_readout": enc.get("threat_readout"),
+            "legal_actions": enc.get("legal_actions"),
+        }
+
+    for key in (
+        "search_roll", "listen", "turn", "clock", "initiative", "surprise_round",
+        "surprise_intents_ignored", "morale_checks", "party_actions", "monster_actions",
+        "parting_attacks", "flee", "resolution", "applied_effects", "parley", "roll", "outcome",
+    ):
+        if key in result and result[key] is not None:
+            referee_mechanics[key] = copy.deepcopy(result[key])
+
+    if action == "party_turn" and isinstance(result.get("tasks"), list):
+        pub_tasks = []
+        priv_tasks = []
+        for t in result["tasks"]:
+            pub_item = {"actor_id": t.get("actor_id"), "task": t.get("task")}
+            for pk in ("found", "description", "found_clues", "granted_items", "revealed_exits", "sound_clue", "heard"):
+                if pk in t:
+                    pub_item[pk] = t[pk]
+            pub_tasks.append(pub_item)
+            priv_tasks.append(copy.deepcopy(t))
+        observed["tasks"] = pub_tasks
+        referee_mechanics["tasks"] = priv_tasks
+
+    if before_view.get("phase") != after_view.get("phase"):
+        deltas.append(f"phase: {before_view.get('phase')} -> {after_view.get('phase')}")
+    b_room = before_view.get("current_room", {}).get("node_id")
+    a_room = after_view.get("current_room", {}).get("node_id")
+    if b_room != a_room:
+        deltas.append(f"room: {b_room} -> {a_room}")
+    if before_view.get("turn_num") != after_view.get("turn_num"):
+        deltas.append(f"turn: {before_view.get('turn_num')} -> {after_view.get('turn_num')}")
+    if (
+        before_view.get("light_turns_remaining") != after_view.get("light_turns_remaining")
+        or before_view.get("light_carrier_id") != after_view.get("light_carrier_id")
+        or before_view.get("in_darkness") != after_view.get("in_darkness")
+    ):
+        deltas.append(
+            f"light: {after_view.get('light_source')} ({after_view.get('light_turns_remaining')} left, carrier={after_view.get('light_carrier_id')}, dark={after_view.get('in_darkness')})"
+        )
+    if before_view.get("rest_debt") != after_view.get("rest_debt") or before_view.get("fatigued") != after_view.get("fatigued"):
+        deltas.append(f"rest_debt: {before_view.get('rest_debt')} -> {after_view.get('rest_debt')} (fatigued={after_view.get('fatigued')})")
+    if before_view.get("surface_bank_gp") != after_view.get("surface_bank_gp"):
+        deltas.append(f"bank_gp: {before_view.get('surface_bank_gp')} -> {after_view.get('surface_bank_gp')}")
+    if before_view.get("dungeon_loot_value_gp") != after_view.get("dungeon_loot_value_gp"):
+        deltas.append(f"loot_gp: {before_view.get('dungeon_loot_value_gp')} -> {after_view.get('dungeon_loot_value_gp')}")
+
+    b_mem = {m["actor_id"]: m for m in before_view.get("members", [])}
+    for m in after_view.get("members", []):
+        aid = m["actor_id"]
+        bm = b_mem.get(aid)
+        if bm is None:
+            deltas.append(f"{aid}: joined ({m['hp']}/{m['max_hp']} HP, posture={m.get('posture')})")
+            continue
+        changes = []
+        if bm["hp"] != m["hp"]:
+            changes.append(f"hp {bm['hp']}->{m['hp']}")
+        if bm["armor_type"] != m["armor_type"]:
+            changes.append(f"armor {bm['armor_type']}->{m['armor_type']} (AC {m['ac']})")
+        if bm.get("weapon_display") != m.get("weapon_display"):
+            changes.append(f"weapon {bm.get('weapon_display')}->{m.get('weapon_display')}")
+        if bm.get("posture") != m.get("posture"):
+            changes.append(f"posture {bm.get('posture')}->{m.get('posture')}")
+        if bm.get("shaken_fled") != m.get("shaken_fled"):
+            changes.append(f"shaken_fled={m.get('shaken_fled')}")
+        if bm.get("encounter_withdrawn") != m.get("encounter_withdrawn"):
+            changes.append(f"withdrawn={m.get('encounter_withdrawn')}")
+        if bm.get("has_lantern") != m.get("has_lantern"):
+            changes.append(f"lantern={m.get('has_lantern')}")
+        if changes:
+            deltas.append(f"{aid}: {', '.join(changes)}")
+
+    return {"observed": observed, "referee_mechanics": referee_mechanics, "delta": deltas}
 
 
 def build_session_summary(session: RefereeSession, scope: str = "referee") -> dict[str, Any]:
@@ -74,8 +199,17 @@ def build_session_summary(session: RefereeSession, scope: str = "referee") -> di
     pview = session.player_view()
     audit = audit_session(session.ledger, session.deck)
 
+    seen_order: list[str] = []
+    for nid in session.dungeon.visited_order:
+        if nid in session.dungeon.nodes and session.dungeon.nodes[nid].visited and nid not in seen_order:
+            seen_order.append(nid)
+    for nid in sorted(session.dungeon.nodes):
+        if session.dungeon.nodes[nid].visited and nid not in seen_order:
+            seen_order.append(nid)
+
     visited_rooms: list[dict[str, Any]] = []
-    for node in sorted((n for n in session.dungeon.nodes.values() if n.visited), key=lambda n: n.node_id):
+    for nid in seen_order:
+        node = session.dungeon.nodes[nid]
         visited_rooms.append(
             {
                 "node_id": node.node_id,
@@ -99,6 +233,7 @@ def build_session_summary(session: RefereeSession, scope: str = "referee") -> di
         "turn_num": pview["turn_num"],
         "campaign_turns_total": pview["campaign_turns_total"],
         "depth": pview["depth"],
+        "route": list(session.dungeon.visited_order),
         "light": {
             "source": pview["light_source"],
             "turns_remaining": pview["light_turns_remaining"],
@@ -122,6 +257,7 @@ def build_session_summary(session: RefereeSession, scope: str = "referee") -> di
             "audit_passed": audit["audit_passed"],
             "events_count": audit["events_count"],
             "notes_count": audit["notes_count"],
+            "adjudications_count": audit["adjudications_count"],
             "oracle_queries": audit["oracle_queries"],
             "situational_mods_count": audit["situational_mods_count"],
             "oracle_skew_warning": audit["oracle_skew_warning"],
@@ -137,9 +273,11 @@ def build_session_summary(session: RefereeSession, scope: str = "referee") -> di
             "sensed_nodes": rview["sensed_nodes"],
             "current_node_notes": rview["current_node_notes"],
             "campaign_notes": rview["campaign_notes"],
+            "resolved_notes": rview.get("resolved_notes", []),
             "superseded_notes_count": rview["superseded_notes_count"],
             "settled_oracle_facts": rview["settled_oracle_facts"],
             "oracle_sparks": rview["oracle_sparks"],
+            "adjudications": copy.deepcopy(session.adjudications),
             "sealed_cards_remaining": session.deck.remaining_count(),
         }
 
@@ -175,7 +313,7 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
         f"- **Seed:** `{summary['master_seed']}` | **Module:** `{summary['module_id'] or 'procedural'}` | **Phase:** `{summary['phase']}` | **Depth:** {summary['depth']}",
         f"- **Turn:** {summary['turn_num']} (total {summary['campaign_turns_total']}) | **Light:** {summary['light']['source'] or 'none'} ({summary['light']['turns_remaining']} turns left, carrier `{summary['light']['carrier_id'] or 'none'}`)",
         f"- **Rest Debt:** {summary['rest_debt']} (fatigued={summary['fatigued']}) | **Bank:** {summary['surface_bank_gp']} gp | **Carried Loot:** {summary['dungeon_loot_value_gp']} gp | **Pending Monster XP:** {summary['pending_monster_xp']}",
-        f"- **Audit:** passed={summary['audit']['audit_passed']} | events={summary['audit']['events_count']} | notes={summary['audit']['notes_count']} | oracle={summary['audit']['oracle_queries']} | tail `{summary['audit']['tail_hash'][:12]}`",
+        f"- **Audit:** passed={summary['audit']['audit_passed']} | events={summary['audit']['events_count']} | notes={summary['audit']['notes_count']} | adjudications={summary['audit']['adjudications_count']} | oracle={summary['audit']['oracle_queries']} | tail `{summary['audit']['tail_hash'][:12]}`",
         "",
         "## Party",
         "",
@@ -187,8 +325,13 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
         status = "alive" if m["is_alive"] else "dead"
         if m["is_alive"] and m.get("shaken_fled"):
             status = "shaken_fled"
+        elif m["is_alive"] and m.get("encounter_withdrawn"):
+            status = "withdrawn"
+        posture = m.get("posture", "front")
+        wep_txt = m.get("weapon_display") or m.get("weapon_id") or "unarmed"
+        spells_txt = f" | spells: {','.join(m['prepared_spells'])}" if m.get("prepared_spells") else ""
         lines.append(
-            f"| `{m['actor_id']}` | {m['name']} | {m['char_class']} | {m['level']} | {m['hp']}/{m['max_hp']} | {m['ac']} | {status} | {m['weapon_id']} / {m['armor_type']} | {m['xp']} | {_format_coins(m['coins'])} |"
+            f"| `{m['actor_id']}` | {m['name']} | {m['char_class']} | {m['level']} | {m['hp']}/{m['max_hp']} | {m['ac']} | {status} ({posture}) | {wep_txt} / {m['armor_type']}{spells_txt} | {m['xp']} | {_format_coins(m['coins'])} |"
         )
 
     cur = summary["current_room"]
@@ -196,12 +339,19 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
         f"`{ex['exit_id']}` ({ex['wall']}, {ex['door_state']}, target={ex['target_id'] or '?'})"
         for ex in cur.get("visible_exits", [])
     )
+    route_str = " -> ".join(summary.get("route", []))
+    loc_line = (
+        f"- **Location:** Surface (last exit: `{cur['node_id']}` — {cur['label']})"
+        if summary["phase"] == "surface"
+        else f"- **Room:** `{cur['node_id']}` — {cur['label']} ({cur['kind']}, {cur['size_ft'][0]}'x{cur['size_ft'][1]})"
+    )
     lines.extend(
         [
             "",
             "## Current Location & Map",
             "",
-            f"- **Room:** `{cur['node_id']}` — {cur['label']} ({cur['kind']}, {cur['size_ft'][0]}'x{cur['size_ft'][1]}')",
+            loc_line,
+            f"- **Route:** `{route_str}`" if route_str else "- **Route:** none",
             f"- **Exits:** {exits_str or 'none'}",
             "",
             "```text",
@@ -243,13 +393,13 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
             lines.append("- None.")
 
         lines.extend(["", "## Active Referee Notes", ""])
-        all_notes = ref["current_node_notes"] + ref["campaign_notes"]
-        if not all_notes:
+        active_notes = [n for n in (ref["current_node_notes"] + ref["campaign_notes"]) if n.get("status", "active") == "active"]
+        if not active_notes:
             lines.append("- None.")
         else:
             seen_ids: set[str] = set()
             ordered_notes: list[dict[str, Any]] = []
-            for n in all_notes:
+            for n in active_notes:
                 if n["note_id"] not in seen_ids:
                     seen_ids.add(n["note_id"])
                     ordered_notes.append(n)
@@ -258,6 +408,17 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
                 if scoped:
                     lines.append(f"### Scope: `{sc}`")
                     lines.extend(_format_note_line(n) for n in scoped)
+
+        resolved_notes = ref.get("resolved_notes", [])
+        if resolved_notes:
+            lines.extend(["", "## Resolved Notes", ""])
+            lines.extend(_format_note_line(n) for n in resolved_notes)
+
+        adjs = ref.get("adjudications", [])
+        if adjs:
+            lines.extend(["", "## Referee Adjudications", ""])
+            for adj in adjs:
+                lines.append(f"- `{adj.get('adjudication_id')}` ({adj.get('authority')}): {adj.get('ruling')} — success={adj.get('success')} ({adj.get('reason')})")
 
         lines.extend(["", "## Settled Oracle Facts", ""])
         if ref["settled_oracle_facts"]:

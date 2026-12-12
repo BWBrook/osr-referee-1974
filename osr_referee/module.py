@@ -98,3 +98,37 @@ def load_module_file(path: Path | str) -> dict[str, Any]:
     raw = Path(path).read_text(encoding="utf-8")
     spec = json.loads(raw)
     return validate_module_spec(spec)
+
+
+def canonical_world_state_hash(world_state: dict[str, Any]) -> str:
+    """Return a deterministic SHA-256 hex digest over canonical world-state overlay data."""
+    payload = json.dumps(world_state, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def validate_world_state_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Validate an initial world-state overlay for continuing an expedition."""
+    if not isinstance(spec, dict):
+        raise ValueError("World-state specification must be a JSON object")
+    nodes = spec.get("nodes", {})
+    if not isinstance(nodes, dict):
+        raise ValueError("World-state 'nodes' must be an object mapping node_id to overrides")
+    for nid, nspec in nodes.items():
+        if not isinstance(nspec, dict):
+            raise ValueError(f"World-state node entry {nid!r} must be an object")
+    clues = spec.get("discovered_clues", [])
+    if not isinstance(clues, list):
+        raise ValueError("World-state 'discovered_clues' must be a list of strings")
+    notes = spec.get("initial_notes", [])
+    if not isinstance(notes, list):
+        raise ValueError("World-state 'initial_notes' must be a list of note objects")
+    for idx, n in enumerate(notes):
+        if not isinstance(n, dict) or not str(n.get("text", "")).strip():
+            raise ValueError(f"World-state initial_notes[{idx}] requires non-empty 'text'")
+    return spec
+
+
+def load_world_state_file(path: Path | str) -> dict[str, Any]:
+    """Read and validate a world-state overlay JSON file from disk."""
+    raw = Path(path).read_text(encoding="utf-8")
+    return validate_world_state_spec(json.loads(raw))

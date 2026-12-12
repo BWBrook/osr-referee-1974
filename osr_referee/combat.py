@@ -85,6 +85,8 @@ class Encounter:
     morale_bonus_next_round: int = 0
     last_party_casualty_count: int = 0
     retainer_gear_crisis_checked: bool = False
+    retainer_gear_checked_ids: set[str] = field(default_factory=set)
+    morale_checked_solitary: bool = False
     last_morale_outcome: str | None = None
     active: bool = True
 
@@ -139,8 +141,10 @@ class Encounter:
             mon_tn = ruleset.monster_attack(lead_mon.hd_dice, lead_ac, pip=lead_mon.hd_pip)
             if lead_mon.weapon_id:
                 mon_tn -= int(ruleset.weapon_vs_armor(lead_mon.weapon_id, leader.armor_type, worn_armor=True)["modifier"])
-            pc_tn = ruleset.char_attack(leader.char_class, leader.level, lead_mon.ac, leader.active_elf_class(), elf_levels=leader.class_levels)
-            pc_tn -= int(ruleset.weapon_vs_armor(leader.weapon_id, lead_mon.armor_type, worn_armor=lead_mon.worn_armor)["modifier"])
+            pc_tn: int | None = None
+            if leader.weapon_id and not leader.weapon_broken and not leader.weapon_corroded:
+                pc_tn = ruleset.char_attack(leader.char_class, leader.level, lead_mon.ac, leader.active_elf_class(), elf_levels=leader.class_levels)
+                pc_tn -= int(ruleset.weapon_vs_armor(leader.weapon_id, lead_mon.armor_type, worn_armor=lead_mon.worn_armor)["modifier"])
             tier_label = "extreme_threat" if mon_tn <= 11 else ("heavy_threat" if mon_tn <= 14 else ("even_match" if mon_tn <= 17 else "low_threat"))
             threat_readout = {
                 "enemy_hit_tier": tier_label,
@@ -342,8 +346,12 @@ def resolve_actor_melee_attack(
 ) -> dict[str, Any]:
     if not actor.is_alive or not target.is_alive:
         return {"hit": False, "damage": 0, "skipped": True}
+    if actor.weapon_corroded:
+        return {"hit": False, "damage": 0, "skipped": "weapon_corroded"}
     if actor.weapon_broken:
         return {"hit": False, "damage": 0, "skipped": "weapon_broken"}
+    if not actor.weapon_id:
+        return {"hit": False, "damage": 0, "skipped": "unarmed"}
 
     if use_sweep_l1_row:
         base_tn = ruleset.char_attack("fighting_man", 1, target.ac)
@@ -500,9 +508,13 @@ def _apply_monster_special_on_hit(
             old_armor = target.armor_type
             target.armor_type = "no_armor"
             effects.append({"kind": "rust_metal", "rusted": old_armor, "new_armor_type": "no_armor"})
-        elif not target.weapon_broken and target.weapon_id not in non_metal:
+        elif not target.weapon_broken and not target.weapon_corroded and target.weapon_id and target.weapon_id not in non_metal:
+            rusted_wep = target.weapon_id
             target.weapon_broken = True
-            effects.append({"kind": "rust_metal", "rusted": target.weapon_id, "weapon_broken": True})
+            target.weapon_corroded = True
+            target.weapon_silver = False
+            target.weapon_id = None
+            effects.append({"kind": "rust_metal", "rusted": rusted_wep, "weapon_broken": True, "weapon_corroded": True})
         else:
             melee_weapons = ruleset.combat["melee_weapons"]
             spare = next((it for it in target.items if it in melee_weapons and it not in non_metal), None)
@@ -527,6 +539,7 @@ def resolve_monster_melee_attack(
     if not monster.is_alive or not target.is_alive:
         return {"hit": False, "damage": 0, "skipped": True}
 
+    target_armor_before = target.armor_type
     target_ac = target.ac(ruleset)
     npc_spec = next((s for s in monster.special if s.startswith("npc_class:")), None)
     if npc_spec:
@@ -537,7 +550,7 @@ def resolve_monster_melee_attack(
 
     wva_mod = 0
     if monster.weapon_id is not None:
-        wva = ruleset.weapon_vs_armor(monster.weapon_id, target.armor_type, prone=prone_target, worn_armor=True)
+        wva = ruleset.weapon_vs_armor(monster.weapon_id, target_armor_before, prone=prone_target, worn_armor=True)
         if wva["blocked"]:
             return {"hit": False, "damage": 0, "blocked": True, "roll": None, "threshold": None}
         wva_mod = int(wva["modifier"])
@@ -554,18 +567,22 @@ def resolve_monster_melee_attack(
             target.apply_damage(dmg)
         specials = _apply_monster_special_on_hit(monster, target, rng, ruleset, attack_idx)
 
+    breakdown: dict[str, Any] = {
+        "base_tn": base_tn,
+        "wva_mod": wva_mod,
+        "target_armor": target_armor_before,
+        "ward_mod": ward_pen,
+        "extra_mod": extra_hit_mod,
+        "final_tn": threshold,
+    }
+    if target.armor_type != target_armor_before:
+        breakdown["target_armor_after"] = target.armor_type
+
     return {
         "hit": hit,
         "roll": roll,
         "threshold": threshold,
-        "breakdown": {
-            "base_tn": base_tn,
-            "wva_mod": wva_mod,
-            "target_armor": target.armor_type,
-            "ward_mod": ward_pen,
-            "extra_mod": extra_hit_mod,
-            "final_tn": threshold,
-        },
+        "breakdown": breakdown,
         "damage": dmg,
         "special_effects": specials,
         "target_alive": target.is_alive,
@@ -724,11 +741,11 @@ def _check_morale_table213(
     ruleset: Ruleset,
     situational_mod: int = 0,
     retainer_rusted: bool = False,
+    rusted_retainer_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     living = encounter.living_monsters()
     morale_events: list[dict[str, Any]] = []
     retainer_events: list[dict[str, Any]] = []
-    break_max = int(ruleset.combat["morale_2d6"]["break_max"])
 
     if living and not encounter.morale_broken:
         dead_count = encounter.initial_count - len(living)
@@ -736,11 +753,13 @@ def _check_morale_table213(
             encounter.leader_instance_id
             and next((m for m in encounter.monsters if m.instance_id == encounter.leader_instance_id and not m.is_alive), None)
         )
+        solitary_half_hp = encounter.initial_count == 1 and len(living) == 1 and (living[0].hp * 2 <= living[0].max_hp)
         fired: list[str] = []
         for trigger, flag, cond in (
             ("first_casualty", "morale_checked_first", dead_count >= 1),
             ("half_down", "morale_checked_half", dead_count * 2 >= encounter.initial_count),
             ("leader_falls", "morale_checked_leader", leader_dead),
+            ("solitary_half_hp", "morale_checked_solitary", solitary_half_hp),
         ):
             if not getattr(encounter, flag) and cond:
                 setattr(encounter, flag, True)
@@ -777,18 +796,28 @@ def _check_morale_table213(
                     }
                 )
 
+    rusted_ids = set(rusted_retainer_ids or set())
+    if retainer_rusted and not rusted_ids:
+        for actor in party.living_members():
+            if actor.is_retainer:
+                rusted_ids.add(actor.actor_id)
+                break
+
     dead_party_cnt = sum(1 for a in party.actors.values() if not a.is_alive)
-    retainer_crisis = dead_party_cnt > encounter.last_party_casualty_count or (
-        retainer_rusted and not encounter.retainer_gear_crisis_checked
-    )
-    if dead_party_cnt > encounter.last_party_casualty_count:
+    group_casualty_crisis = dead_party_cnt > encounter.last_party_casualty_count
+    if group_casualty_crisis:
         encounter.last_party_casualty_count = dead_party_cnt
-    if retainer_rusted:
+
+    new_rusted = {rid for rid in rusted_ids if rid not in encounter.retainer_gear_checked_ids}
+    if new_rusted:
+        encounter.retainer_gear_checked_ids.update(new_rusted)
         encounter.retainer_gear_crisis_checked = True
 
-    if retainer_crisis:
+    if group_casualty_crisis or new_rusted:
         for actor in party.living_members():
-            if not actor.is_retainer or actor.shaken_fled:
+            if not actor.is_retainer or actor.shaken_fled or actor.encounter_withdrawn:
+                continue
+            if not group_casualty_crisis and actor.actor_id not in new_rusted:
                 continue
             mod = 0
             auto_desert = False
@@ -804,19 +833,26 @@ def _check_morale_table213(
             raw_roll = rng.roll(6, 2)[0]
             roll = max(2, min(12, raw_roll + mod))
             band = _lookup_morale_band(roll, ruleset)
+            outcome = "deserted" if auto_desert else str(band["outcome"])
             holds = (not auto_desert) and (not bool(band["breaks"]))
             if not holds:
-                actor.shaken_fled = True
-                if auto_desert:
-                    actor.conditions["desert_at_surface"] = True
+                actor.posture = "withdrawn"
+                if auto_desert or outcome == "chaotic_rout":
+                    actor.shaken_fled = True
+                    if auto_desert:
+                        actor.conditions["desert_at_surface"] = True
+                else:
+                    actor.encounter_withdrawn = True
             retainer_events.append(
                 {
                     "actor_id": actor.actor_id,
+                    "trigger": "party_casualty" if group_casualty_crisis else "gear_corroded",
                     "raw_roll": raw_roll,
                     "loyalty_mod": mod,
                     "roll": roll,
-                    "outcome": "deserted" if auto_desert else str(band["outcome"]),
+                    "outcome": outcome,
                     "holds": holds,
+                    "encounter_withdrawn": actor.encounter_withdrawn,
                     "shaken_fled": actor.shaken_fled,
                 }
             )
@@ -964,10 +1000,41 @@ def _actor_has_exposed_metal(actor: Actor, ruleset: Ruleset) -> bool:
     non_metal = {"club", "staff"}
     if actor.armor_type in ("plate_shield", "plate", "chain_shield", "chain", "leather_shield", "shield_only"):
         return True
-    if not actor.weapon_broken and actor.weapon_id not in non_metal:
+    if not actor.weapon_broken and not actor.weapon_corroded and actor.weapon_id and actor.weapon_id not in non_metal:
         return True
     melee_weapons = ruleset.combat["melee_weapons"]
     return any(it in melee_weapons and it not in non_metal for it in actor.items)
+
+
+_ALLOWED_COMBAT_ACTIONS = {
+    "melee",
+    "missile",
+    "parry",
+    "turn",
+    "use_item",
+    "equip_weapon",
+    "spell",
+    "wait",
+    "flee",
+    "withdraw",
+    "handoff",
+}
+_ALLOWED_INTENT_KEYS = {
+    "actor_id",
+    "action",
+    "target_id",
+    "item_id",
+    "weapon_id",
+    "spell_id",
+    "reversed",
+    "distraction_drop",
+    "distraction_item",
+    "distraction_rations",
+    "distraction_coins_gp",
+    "escape_exit_id",
+    "to",
+    "to_actor_id",
+}
 
 
 def resolve_combat_round(
@@ -989,10 +1056,33 @@ def resolve_combat_round(
         return {"error": "no_living_party_members"}
 
     combat_rng = rng_bank.stream("combat")
-    by_actor_intent = {str(it["actor_id"]): it for it in intents}
+    by_actor_intent: dict[str, dict[str, Any]] = {}
+    for raw_it in intents:
+        if not isinstance(raw_it, dict) or "actor_id" not in raw_it:
+            raise ValueError("Each combat intent must be an object with 'actor_id'")
+        aid = str(raw_it["actor_id"])
+        if aid not in party.actors:
+            raise ValueError(f"Unknown actor_id in combat intent: {aid!r}")
+        bad_keys = sorted(set(raw_it.keys()) - _ALLOWED_INTENT_KEYS)
+        if bad_keys:
+            raise ValueError(f"Unknown combat intent key(s) for {aid}: {bad_keys}")
+        act_name = str(raw_it.get("action", "melee"))
+        if act_name not in _ALLOWED_COMBAT_ACTIONS:
+            raise ValueError(f"Unknown combat action {act_name!r} for {aid}")
+        if act_name == "handoff":
+            to_id = str(raw_it.get("to_actor_id", ""))
+            if not to_id or to_id not in party.actors or to_id == aid or not party.actors[to_id].is_alive:
+                raise ValueError(f"handoff for {aid} requires a valid living 'to_actor_id'")
+            if not str(raw_it.get("item_id", "")).strip():
+                raise ValueError(f"handoff for {aid} requires 'item_id'")
+        by_actor_intent[aid] = raw_it
+
     living_pcs = [
         a for a in party.living_members()
-        if int(a.conditions.get("paralyzed_turns", 0)) == 0 and not a.shaken_fled
+        if int(a.conditions.get("paralyzed_turns", 0)) == 0
+        and not a.shaken_fled
+        and not a.encounter_withdrawn
+        and a.posture != "withdrawn"
     ]
 
     hostile_surprise = (
@@ -1002,29 +1092,117 @@ def resolve_combat_round(
         and encounter.reaction in ("hostile", "attack_immediate")
     )
 
-    # Pre-check if entire party declares flee (forbidden during hostile surprise round!)
-    if not hostile_surprise and living_pcs and all(by_actor_intent.get(a.actor_id, {}).get("action") == "flee" for a in living_pcs):
-        distraction = any(bool(by_actor_intent.get(a.actor_id, {}).get("distraction_drop", False)) for a in living_pcs)
+    flee_ids = [a.actor_id for a in living_pcs if by_actor_intent.get(a.actor_id, {}).get("action") == "flee"]
+    if not hostile_surprise and flee_ids and len(flee_ids) < len(living_pcs):
+        raise ValueError(
+            "Mixed 'flee' is not allowed: declare action='flee' for all active combatants to flee together, or action='withdraw' for individual disengagement"
+        )
+
+    # Full-party flight (forbidden during hostile surprise round!)
+    if not hostile_surprise and living_pcs and len(flee_ids) == len(living_pcs):
+        distraction_paid: dict[str, Any] | None = None
+        for a in living_pcs:
+            it = by_actor_intent.get(a.actor_id, {})
+            if (
+                it.get("distraction_drop")
+                or it.get("distraction_item") is not None
+                or int(it.get("distraction_rations", 0)) > 0
+                or int(it.get("distraction_coins_gp", 0)) > 0
+            ):
+                distraction_paid = party.consume_distraction(
+                    a.actor_id,
+                    item_id=it.get("distraction_item"),
+                    rations=int(it.get("distraction_rations", 0)),
+                    coins_gp=int(it.get("distraction_coins_gp", 0)),
+                )
+                dropped = distraction_paid.get("dropped_to_room")
+                if dropped:
+                    cur = dungeon.current_node()
+                    if dropped.get("dropped_lantern") and turn_state.light_source == "lantern" and turn_state.light_carrier_id == a.actor_id:
+                        turn_state.extinguish_light()
+                    if cur.treasure is None or cur.treasure.get("claimed"):
+                        cur.treasure = {
+                            "gp": dropped["gp"], "ep": dropped["ep"], "sp": dropped["sp"], "cp": dropped["cp"],
+                            "gems_count": dropped["gems_count"], "gems_value_gp": dropped["gems_value_gp"],
+                            "magic_items": list(dropped["magic_items"]), "key_items": list(dropped["key_items"]),
+                            "claimed": False,
+                        }
+                    else:
+                        for k in ("gp", "ep", "sp", "cp", "gems_count", "gems_value_gp"):
+                            cur.treasure[k] = int(cur.treasure.get(k, 0)) + int(dropped[k])
+                        cur.treasure.setdefault("magic_items", []).extend(dropped["magic_items"])
+                        cur.treasure.setdefault("key_items", []).extend(dropped["key_items"])
+                break
+
         escape_exit_id = next((it.get("escape_exit_id") for it in intents if it.get("escape_exit_id")), None)
         evade = _attempt_dungeon_evasion(
-            party, encounter, dungeon, turn_state, combat_rng, ruleset, distraction, escape_exit_id=escape_exit_id
+            party, encounter, dungeon, turn_state, combat_rng, ruleset, distraction_paid is not None, escape_exit_id=escape_exit_id
         )
+        if distraction_paid is not None:
+            evade["distraction_paid"] = distraction_paid
         if evade["escaped"]:
+            for actor in party.living_members():
+                actor.encounter_withdrawn = False
+                if actor.posture == "withdrawn" and not actor.shaken_fled:
+                    actor.posture = "rear"
             return {"round_completed": encounter.round_num, "flee": evade, "encounter_active": False, "pursuit_exhaustion": True}
-        # Failed retreat: monsters make parting strikes!
+
+        # Failed retreat: monsters make parting strikes against active present combatants!
         encounter.engaged = True
+        encounter.distance_ft = 0
         parting = []
+        rusted_retainers: set[str] = set()
         for mon in list(encounter.living_monsters()):
-            avail_targets = party.living_members()
+            avail_targets = [
+                a for a in party.living_members()
+                if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
+            ]
             if not avail_targets:
                 break
-            tgt = combat_rng.choice(avail_targets)
+            front_targets = [a for a in avail_targets if a.posture == "front"]
+            tgt = combat_rng.choice(front_targets or avail_targets)
             for ai in range(mon.attacks):
                 if not tgt.is_alive:
                     break
-                parting.append({"monster_id": mon.instance_id, "target_id": tgt.actor_id, **resolve_monster_melee_attack(mon, tgt, combat_rng, ruleset, attack_idx=ai)})
+                res_m = resolve_monster_melee_attack(mon, tgt, combat_rng, ruleset, attack_idx=ai)
+                if res_m.get("hit") and tgt.is_retainer and any(
+                    sp.get("kind") == "rust_metal" and not sp.get("no_metal_remaining")
+                    for sp in res_m.get("special_effects", [])
+                ):
+                    rusted_retainers.add(tgt.actor_id)
+                parting.append({"monster_id": mon.instance_id, "target_id": tgt.actor_id, **res_m})
+
+        active_present = [
+            a for a in party.living_members()
+            if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
+        ]
+        if not any(_actor_has_exposed_metal(a, ruleset) for a in active_present):
+            for mon in encounter.living_monsters():
+                if "satiates_without_metal" in mon.special:
+                    mon.fled = True
+                    encounter.satiated = True
+        morale = _check_morale_table213(
+            encounter, party, combat_rng, ruleset, situational_mod=situational_mod, rusted_retainer_ids=rusted_retainers
+        )
+        active_after = [
+            a for a in party.living_members()
+            if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
+        ]
+        if not encounter.living_monsters() or not active_after:
+            encounter.active = False
+            for a in party.living_members():
+                a.encounter_withdrawn = False
+                if a.posture == "withdrawn" and not a.shaken_fled:
+                    a.posture = "rear"
         encounter.round_num += 1
-        return {"round_completed": encounter.round_num - 1, "flee": evade, "parting_attacks": parting, "encounter_active": True}
+        return {
+            "round_completed": encounter.round_num - 1,
+            "flee": evade,
+            "parting_attacks": parting,
+            "morale_checks": morale,
+            "satiated": encounter.satiated,
+            "encounter_active": encounter.active,
+        }
 
     env_hit_mod = 0
     if turn_state.is_in_darkness() or encounter.darkness:
@@ -1051,7 +1229,7 @@ def resolve_combat_round(
     )
     cast_interrupted: set[str] = set()
     pc_took_damage: set[str] = set()
-    retainer_rusted = False
+    rusted_retainer_ids: set[str] = set()
 
     def _run_pc_phase(sim_snap: dict[str, bool] | None = None) -> None:
         for actor in living_pcs:
@@ -1059,13 +1237,82 @@ def resolve_combat_round(
                 continue
             intent = by_actor_intent.get(actor.actor_id, {"action": "melee"})
             act = str(intent.get("action", "melee"))
+            if act == "handoff":
+                to_id = str(intent["to_actor_id"])
+                item_id = str(intent["item_id"])
+                try:
+                    party.transfer_assets(from_actor_id=actor.actor_id, to_actor_id=to_id, item_id=item_id)
+                    if item_id == "lantern" and turn_state.light_source == "lantern" and turn_state.light_carrier_id == actor.actor_id:
+                        turn_state.light_carrier_id = to_id
+                    pc_results.append({"actor_id": actor.actor_id, "action": "handoff", "to_actor_id": to_id, "item_id": item_id})
+                except ValueError:
+                    pc_results.append({"actor_id": actor.actor_id, "action": "handoff", "failed": "item_no_longer_held", "to_actor_id": to_id, "item_id": item_id})
+                continue
+            if act == "withdraw":
+                to_target = str(intent.get("to", "")).strip().lower()
+                if to_target == "rear":
+                    actor.posture = "rear"
+                    pc_results.append({"actor_id": actor.actor_id, "action": "withdraw", "to": "rear"})
+                    continue
+                cur = dungeon.current_node()
+                known_exits = [
+                    ex for ex in cur.exits
+                    if ex.get("target_id") is not None
+                    and (not ex.get("is_secret") or ex.get("secret_found"))
+                    and ex.get("door_state", "open") not in ("locked", "barred", "stuck")
+                ]
+                req_ex_id = intent.get("escape_exit_id")
+                if req_ex_id is not None:
+                    ex_obj = next((ex for ex in known_exits if ex["exit_id"] == req_ex_id), None)
+                    if ex_obj is None:
+                        raise ValueError(f"Exit {req_ex_id!r} is not an open explored withdrawal route from {cur.node_id}")
+                else:
+                    ex_obj = next((ex for ex in known_exits if ex.get("traversed")), known_exits[0] if known_exits else None)
+                if ex_obj is None:
+                    raise ValueError(f"No open withdrawal exit available from {cur.node_id}")
+                has_screen = any(
+                    other.actor_id != actor.actor_id
+                    and other.is_alive
+                    and not other.encounter_withdrawn
+                    and other.posture == "front"
+                    and by_actor_intent.get(other.actor_id, {}).get("action", "melee") in ("melee", "parry")
+                    for other in living_pcs
+                )
+                parting_hit = None
+                if encounter.engaged and not has_screen and encounter.living_monsters():
+                    pursuer = encounter.living_monsters()[0]
+                    parting_hit = {
+                        "monster_id": pursuer.instance_id,
+                        **resolve_monster_melee_attack(pursuer, actor, combat_rng, ruleset, attack_idx=0),
+                    }
+                    if parting_hit.get("hit") and actor.is_retainer and any(
+                        sp.get("kind") == "rust_metal" and not sp.get("no_metal_remaining")
+                        for sp in parting_hit.get("special_effects", [])
+                    ):
+                        rusted_retainer_ids.add(actor.actor_id)
+                if actor.is_alive:
+                    actor.encounter_withdrawn = True
+                    actor.posture = "withdrawn"
+                    actor.posted_node_id = str(ex_obj["target_id"])
+                pc_results.append(
+                    {
+                        "actor_id": actor.actor_id,
+                        "action": "withdraw",
+                        "screened": has_screen,
+                        "withdrew_to": ex_obj["target_id"] if actor.is_alive else None,
+                        "light_withdrew": bool(actor.is_alive and turn_state.light_carrier_id == actor.actor_id),
+                        "parting_attack": parting_hit,
+                    }
+                )
+                continue
             if not encounter.living_monsters():
                 break
             if act == "wait":
                 pc_results.append({"actor_id": actor.actor_id, "action": "wait"})
                 continue
             if act == "parry":
-                pc_results.append({"actor_id": actor.actor_id, "action": "parry", "eligible": not actor.weapon_broken})
+                actor.posture = "front"
+                pc_results.append({"actor_id": actor.actor_id, "action": "parry", "eligible": bool(actor.weapon_id and not actor.weapon_broken and not actor.weapon_corroded)})
                 continue
             if act == "turn":
                 tres = resolve_turn_undead(actor, encounter, combat_rng, ruleset, current_turn=turn_state.campaign_turns_total)
@@ -1095,10 +1342,11 @@ def resolve_combat_round(
                 if isinstance(allowed_wep, list) and new_wep not in allowed_wep:
                     raise ValueError(f"{actor.char_class} cannot wield {new_wep}")
                 actor.items.remove(new_wep)
-                if not actor.weapon_broken and actor.weapon_id:
+                if not actor.weapon_broken and not actor.weapon_corroded and actor.weapon_id:
                     actor.items.append(actor.weapon_id)
                 actor.weapon_id = new_wep
                 actor.weapon_broken = False
+                actor.weapon_corroded = False
                 actor.weapon_silver = False
                 pc_results.append({"actor_id": actor.actor_id, "action": "equip_weapon", "weapon_id": new_wep})
                 continue
@@ -1120,6 +1368,8 @@ def resolve_combat_round(
                 if encounter.engaged:
                     has_screen = any(
                         other.actor_id != actor.actor_id
+                        and not other.encounter_withdrawn
+                        and other.posture != "withdrawn"
                         and by_actor_intent.get(other.actor_id, {}).get("action", "melee") in ("melee", "parry")
                         for other in living_pcs
                     )
@@ -1145,14 +1395,17 @@ def resolve_combat_round(
                 continue
 
             # Default melee attack (with WC flurry + FM Level-1 sweep)
+            actor.posture = "front"
             encounter.engaged = True
+            encounter.distance_ft = 0
             living = encounter.living_monsters()
             target = next((m for m in living if m.instance_id == intent.get("target_id")), living[0])
             is_fm = actor.char_class in ("fighting_man", "dwarf", "halfling") or (
                 actor.char_class == "elf" and actor.xp_target_class == "fighting_man"
             )
             sweep_count = actor.level if (is_fm and target.sweep_eligible and actor.level > 1) else 0
-            wc_count, _, _, _ = _wc_pair_modifiers(actor.weapon_id, None if target.weapon_id is None else target.weapon_id, encounter.round_num, ruleset) if not actor.weapon_broken else (1, False, False, 0)
+            has_usable_wep = bool(actor.weapon_id and not actor.weapon_broken and not actor.weapon_corroded)
+            wc_count, _, _, _ = _wc_pair_modifiers(actor.weapon_id, None if target.weapon_id is None else target.weapon_id, encounter.round_num, ruleset) if has_usable_wep else (1, False, False, 0)
             attacks_allowed = max(sweep_count, wc_count)
             hits = []
             for idx in range(attacks_allowed):
@@ -1174,7 +1427,6 @@ def resolve_combat_round(
             pc_results.append({"actor_id": actor.actor_id, "action": "melee", "attacks": hits})
 
     def _run_monster_phase(sim_snap: dict[str, bool] | None = None, zombies_only: bool = False, non_zombies_only: bool = False) -> None:
-        nonlocal retainer_rusted
         mon_morale_bonus = encounter.morale_bonus_next_round
         for mon in list(encounter.monsters):
             if not mon.is_alive and not (sim_snap and sim_snap.get(mon.instance_id)):
@@ -1188,27 +1440,41 @@ def resolve_combat_round(
                 continue
 
             encounter.engaged = True
-            targets = [a for a in party.actors.values() if (a.is_alive and not a.shaken_fled) or (sim_snap and sim_snap.get(a.actor_id))]
-            if not targets:
+            encounter.distance_ft = 0
+            all_present = [
+                a for a in party.actors.values()
+                if (a.is_alive and not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn")
+                or (sim_snap and sim_snap.get(a.actor_id))
+            ]
+            if not all_present:
                 break
+            front_screen = [
+                a for a in all_present
+                if a.posture == "front" or by_actor_intent.get(a.actor_id, {}).get("action") in ("melee", "parry")
+            ]
+            targets = front_screen or all_present
             target = combat_rng.choice(targets)
             wc_count = 1
             if mon.weapon_id:
-                def_wep = None if target.weapon_broken else target.weapon_id
+                def_wep = None if (target.weapon_broken or target.weapon_corroded or not target.weapon_id) else target.weapon_id
                 wc_count, _, _, _ = _wc_pair_modifiers(mon.weapon_id, def_wep, encounter.round_num, ruleset)
             atk_count = max(mon.attacks, wc_count)
 
             for ai in range(atk_count):
                 if not target.is_alive and not (sim_snap and sim_snap.get(target.actor_id)):
-                    avail = [a for a in party.living_members() if not a.shaken_fled]
+                    avail = [
+                        a for a in party.living_members()
+                        if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
+                    ]
                     if not avail:
                         break
-                    target = combat_rng.choice(avail)
+                    avail_front = [a for a in avail if a.posture == "front"]
+                    target = combat_rng.choice(avail_front or avail)
 
                 parry_pen = 0
                 can_parry = False
                 delta = 0
-                if parry_map.get(target.actor_id) and mon.weapon_id and not target.weapon_broken:
+                if parry_map.get(target.actor_id) and mon.weapon_id and target.weapon_id and not target.weapon_broken and not target.weapon_corroded:
                     _, _, can_parry, delta = _wc_pair_modifiers(mon.weapon_id, target.weapon_id, encounter.round_num, ruleset)
                     if can_parry:
                         parry_pen = int(ruleset.combat["weapon_class_rules"]["parry_penalty"])
@@ -1219,12 +1485,11 @@ def resolve_combat_round(
                 if res.get("hit"):
                     pc_took_damage.add(target.actor_id)
                     if target.is_retainer and any(sp.get("kind") == "rust_metal" and not sp.get("no_metal_remaining") for sp in res.get("special_effects", [])):
-                        retainer_rusted = True
+                        rusted_retainer_ids.add(target.actor_id)
                     if parry_pen < 0 and delta >= int(ruleset.combat["weapon_class_rules"]["break_on_parry_hit_delta"]):
                         target.weapon_broken = True
                         res["defender_weapon_broken"] = True
                 elif parry_pen < 0 and delta >= int(ruleset.combat["weapon_class_rules"]["parry_counter_delta"]) and res.get("roll") is not None:
-                    # Parry-induced miss allows defender immediate counter-attack!
                     counter = resolve_actor_melee_attack(target, mon, combat_rng, ruleset, extra_hit_mod=env_hit_mod)
                     if counter.get("hit") and not counter.get("target_alive"):
                         _award_defeated_xp(encounter, mon)
@@ -1238,16 +1503,16 @@ def resolve_combat_round(
     elif encounter.round_num == 1 and encounter.surprise_monsters and not encounter.surprise_party:
         _run_pc_phase()
     elif simultaneous:
-        pc_snap = {a.actor_id: a.is_alive for a in party.actors.values()}
+        pc_snap = {a.actor_id: (a.is_alive and not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn") for a in party.actors.values()}
         mon_snap = {m.instance_id: m.is_alive for m in encounter.monsters}
         _run_pc_phase(sim_snap=pc_snap)
         _run_monster_phase(sim_snap=mon_snap, non_zombies_only=True)
         _run_monster_phase(sim_snap=mon_snap, zombies_only=True)
     else:
-        lead_pc = living_pcs[0] if living_pcs else None
+        lead_pc = next((a for a in living_pcs if a.posture == "front"), living_pcs[0] if living_pcs else None)
         lead_mon = encounter.living_monsters()[0] if encounter.living_monsters() else None
         pc_first = init_party > init_mon
-        if lead_pc and lead_mon and lead_mon.weapon_id and not lead_pc.weapon_broken:
+        if lead_pc and lead_mon and lead_mon.weapon_id and lead_pc.weapon_id and not lead_pc.weapon_broken and not lead_pc.weapon_corroded:
             _, pwf, _, _ = _wc_pair_modifiers(lead_pc.weapon_id, lead_mon.weapon_id, encounter.round_num, ruleset)
             _, mwf, _, _ = _wc_pair_modifiers(lead_mon.weapon_id, lead_pc.weapon_id, encounter.round_num, ruleset)
             if pwf and not mwf:
@@ -1271,17 +1536,29 @@ def resolve_combat_round(
         if "regenerates_1hp_round" in mon.special and mon.hp < mon.max_hp:
             mon.hp += 1
 
-    if not any(_actor_has_exposed_metal(a, ruleset) for a in party.living_members()):
+    active_present_pcs = [
+        a for a in party.living_members()
+        if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
+    ]
+    if not any(_actor_has_exposed_metal(a, ruleset) for a in active_present_pcs):
         for mon in encounter.living_monsters():
             if "satiates_without_metal" in mon.special:
                 mon.fled = True
                 encounter.satiated = True
 
     morale = _check_morale_table213(
-        encounter, party, combat_rng, ruleset, situational_mod=situational_mod, retainer_rusted=retainer_rusted
+        encounter, party, combat_rng, ruleset, situational_mod=situational_mod, rusted_retainer_ids=rusted_retainer_ids
     )
-    if not encounter.living_monsters() or not [a for a in party.living_members() if not a.shaken_fled]:
+    active_after_morale = [
+        a for a in party.living_members()
+        if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
+    ]
+    if not encounter.living_monsters() or not active_after_morale:
         encounter.active = False
+        for a in party.living_members():
+            a.encounter_withdrawn = False
+            if a.posture == "withdrawn" and not a.shaken_fled:
+                a.posture = "rear"
 
     completed = encounter.round_num
     encounter.round_num += 1
@@ -1291,6 +1568,7 @@ def resolve_combat_round(
         "surprise_round": "monsters_ambush" if hostile_surprise else ("party_ambush" if (completed == 1 and encounter.surprise_monsters and not encounter.surprise_party) else None),
         "surprise_intents_ignored": surprise_intents_ignored,
         "engaged": encounter.engaged,
+        "distance_ft": encounter.distance_ft,
         "party_actions": pc_results,
         "monster_actions": mon_results,
         "morale_checks": morale,

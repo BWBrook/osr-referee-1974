@@ -201,6 +201,7 @@ class DungeonGraph:
         self.coords: dict[tuple[int, int, int], str] = {}
         self.current_node_id: str = "N000"
         self.surface_exit_node_ids: set[str] = {"N000"}
+        self.visited_order: list[str] = ["N000"]
         self.is_authored: bool = False
         self._next_num = 1
 
@@ -251,6 +252,7 @@ class DungeonGraph:
         graph.coords = {}
         graph.current_node_id = str(module_spec["start_node_id"])
         graph.surface_exit_node_ids = set()
+        graph.visited_order = [graph.current_node_id]
         graph.is_authored = True
         graph._next_num = 1
 
@@ -707,6 +709,8 @@ class DungeonGraph:
     def enter_node(self, node: DungeonNode, deck: SealedDeck | None = None) -> DungeonNode:
         node.visited = True
         self.current_node_id = node.node_id
+        if not self.visited_order or self.visited_order[-1] != node.node_id:
+            self.visited_order.append(node.node_id)
         if node.pending_sealed_trigger and node.sealed_card is None and deck is not None and deck.remaining_count() > 0:
             node.sealed_card = deck.reveal(node.pending_sealed_trigger, node_id=node.node_id)
             node.pending_sealed_trigger = None

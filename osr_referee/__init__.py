@@ -1,11 +1,18 @@
 """Deterministic 1974 0e OSR dungeon core and AI-Referee protocol."""
 
-from .campaign import build_session_summary, render_summary_markdown, resolve_campaign_paths
+from .campaign import build_session_summary, format_dispatch_channels, render_summary_markdown, resolve_campaign_paths
 from .dice import DiceSpec, DiceStream, RngBank, parse_dice, roll_dice
 from .dungeon import DungeonGraph, SealedDeck, load_sealed_deck_file, render_ascii_map, validate_sealed_deck_spec
 from .exploration import TurnState
 from .ledger import Event, Ledger
-from .module import canonical_module_hash, load_module_file, validate_module_spec
+from .module import (
+    canonical_module_hash,
+    canonical_world_state_hash,
+    load_module_file,
+    load_world_state_file,
+    validate_module_spec,
+    validate_world_state_spec,
+)
 from .oracle import DuplicateFactKeyError, Oracle
 from .party import Actor, Container, Party, build_starter_actor
 from .protocol import RefereeSession, audit_session, replay, replay_from_ledger
@@ -32,8 +39,11 @@ __all__ = [
     "build_session_summary",
     "build_starter_actor",
     "canonical_module_hash",
+    "canonical_world_state_hash",
+    "format_dispatch_channels",
     "load_module_file",
     "load_sealed_deck_file",
+    "load_world_state_file",
     "parse_dice",
     "prepare_spells",
     "render_ascii_map",
@@ -45,4 +55,5 @@ __all__ = [
     "roll_dice",
     "validate_module_spec",
     "validate_sealed_deck_spec",
+    "validate_world_state_spec",
 ]

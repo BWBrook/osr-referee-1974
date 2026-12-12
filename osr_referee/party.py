@@ -102,7 +102,7 @@ class Actor:
     max_hp: int
     hp: int
     armor_type: str = "chain_shield"
-    weapon_id: str = "sword"
+    weapon_id: str | None = "sword"
     missile_weapon_id: str | None = None
     alignment: str = "law"
     is_retainer: bool = False
@@ -110,7 +110,11 @@ class Actor:
     class_levels: dict[str, int] = field(default_factory=dict)
     class_xp: dict[str, int] = field(default_factory=dict)
     weapon_broken: bool = False
+    weapon_corroded: bool = False
     weapon_silver: bool = False
+    posture: str = "front"
+    posted_node_id: str | None = None
+    encounter_withdrawn: bool = False
     weapon_magic_bonus: int = 0
     ammo: int = 0
     torches: int = 0
@@ -195,18 +199,123 @@ class Actor:
         self.hp = min(self.max_hp, self.hp + int(amount))
         return self.hp - before
 
-    def total_encumbrance_cn(self, ruleset: Ruleset) -> int:
+    def weapon_display(self) -> str:
+        if self.weapon_corroded:
+            return "unarmed (rusted)"
+        if not self.weapon_id:
+            return "unarmed"
+        if self.weapon_broken:
+            return f"{self.weapon_id} (broken)"
+        return self.weapon_id
+
+    def encumbrance_breakdown(self, ruleset: Ruleset) -> dict[str, Any]:
         armor_cn = int(ruleset.combat["armor_types"][self.armor_type]["weight_cn"])
-        melee_cn = int(ruleset.combat["melee_weapons"][self.weapon_id]["weight_cn"])
+        melee_cn = (
+            0
+            if (not self.weapon_id or self.weapon_corroded)
+            else int(ruleset.combat["melee_weapons"][self.weapon_id]["weight_cn"])
+        )
         missile_cn = (
             int(ruleset.combat["missile_weapons"][self.missile_weapon_id]["weight_cn"])
             if self.missile_weapon_id
             else 0
         )
-        supplies_cn = (self.torches * 10) + (self.oil_flasks * 30) + self.ammo + (self.rations_days * 10)
+        torches_cn = self.torches * 10
+        oil_cn = self.oil_flasks * 30
+        ammo_cn = self.ammo
+        rations_cn = self.rations_days * 10
         containers_cn = sum(c.total_cn() for c in self.containers)
         loose_cn = self.loose_gp + self.loose_ep + self.loose_sp + self.loose_cp + self.loose_gems_count
-        return armor_cn + melee_cn + missile_cn + self.misc_gear_cn + supplies_cn + containers_cn + loose_cn
+        total_cn = armor_cn + melee_cn + missile_cn + self.misc_gear_cn + torches_cn + oil_cn + ammo_cn + rations_cn + containers_cn + loose_cn
+        band = ruleset.encumbrance_band(total_cn)
+        return {
+            "armor_cn": armor_cn,
+            "melee_weapon_cn": melee_cn,
+            "missile_weapon_cn": missile_cn,
+            "misc_gear_cn": self.misc_gear_cn,
+            "torches_cn": torches_cn,
+            "oil_cn": oil_cn,
+            "ammo_cn": ammo_cn,
+            "rations_cn": rations_cn,
+            "containers_cn": containers_cn,
+            "loose_cn": loose_cn,
+            "total_cn": total_cn,
+            "movement_band": band["id"],
+            "feet_per_turn": band["feet_per_turn"],
+            "overloaded": band["overloaded"],
+            "band_limits": [b["max_cn"] for b in ruleset.exploration["encumbrance_bands"]],
+        }
+
+    def total_encumbrance_cn(self, ruleset: Ruleset) -> int:
+        return int(self.encumbrance_breakdown(ruleset)["total_cn"])
+
+    def sheet(self, ruleset: Ruleset) -> dict[str, Any]:
+        save_cats = tuple(ruleset.classes["saving_throws"]["categories"])
+        saves = {
+            cat: ruleset.save_target(
+                self.char_class, self.level, cat, self.active_elf_class(), elf_levels=self.class_levels
+            )
+            for cat in save_cats
+        }
+        if self.weapon_corroded:
+            wep_status = "corroded"
+        elif not self.weapon_id:
+            wep_status = "unarmed"
+        elif self.weapon_broken:
+            wep_status = "broken"
+        else:
+            wep_status = "usable"
+        enc = self.encumbrance_breakdown(ruleset)
+        return {
+            "actor_id": self.actor_id,
+            "name": self.name,
+            "char_class": self.char_class,
+            "xp_target_class": self.xp_target_class,
+            "alignment": self.alignment,
+            "level": self.level,
+            "class_levels": dict(self.class_levels),
+            "xp": self.xp,
+            "next_level_xp": self.next_level_xp(ruleset),
+            "class_xp": dict(self.class_xp),
+            "abilities": dict(self.abilities),
+            "hp": self.hp,
+            "max_hp": self.max_hp,
+            "hp_rolls": list(self.hp_rolls),
+            "ac": self.ac(ruleset),
+            "armor_type": self.armor_type,
+            "weapon_id": self.weapon_id,
+            "weapon_display": self.weapon_display(),
+            "weapon_status": wep_status,
+            "weapon_silver": self.weapon_silver,
+            "missile_weapon_id": self.missile_weapon_id,
+            "ammo": self.ammo,
+            "saves": saves,
+            "encumbrance": enc,
+            "items": list(self.items),
+            "misc_items": list(self.misc_items),
+            "magic_items": list(self.magic_items),
+            "containers": [c.summary() for c in self.containers],
+            "coins": self.coins_summary(),
+            "torches": self.torches,
+            "oil_flasks": self.oil_flasks,
+            "has_lantern": self.has_lantern,
+            "rations_days": self.rations_days,
+            "prepared_spells": list(self.prepared_spells),
+            "conditions": dict(self.conditions),
+            "active_effects": dict(self.active_effects),
+            "posture": self.posture,
+            "posted_node_id": self.posted_node_id,
+            "encounter_withdrawn": self.encounter_withdrawn,
+            "shaken_fled": self.shaken_fled,
+            "is_alive": self.is_alive,
+            "is_retainer": self.is_retainer,
+            "public_hire_terms": {
+                "monthly_wage_gp": self.monthly_wage_gp,
+                "treasure_share_ratio": self.treasure_share_ratio,
+            }
+            if self.is_retainer
+            else None,
+        }
 
     def movement_band(self, ruleset: Ruleset) -> dict[str, Any]:
         return ruleset.encumbrance_band(self.total_encumbrance_cn(ruleset))
@@ -250,8 +359,13 @@ class Actor:
             "ac": self.ac(ruleset),
             "armor_type": self.armor_type,
             "weapon_id": self.weapon_id,
+            "weapon_display": self.weapon_display(),
             "weapon_broken": self.weapon_broken,
+            "weapon_corroded": self.weapon_corroded,
             "weapon_silver": self.weapon_silver,
+            "posture": self.posture,
+            "posted_node_id": self.posted_node_id,
+            "encounter_withdrawn": self.encounter_withdrawn,
             "missile_weapon_id": self.missile_weapon_id,
             "ammo": self.ammo,
             "torches": self.torches,
@@ -300,43 +414,55 @@ def build_starter_actor(
     has_lantern: bool | None = None,
     monthly_wage_gp: int = 0,
     treasure_share_ratio: float = 0.0,
+    level: int = 1,
+    xp: int = 0,
+    hp: int | None = None,
+    max_hp: int | None = None,
+    posture: str = "front",
 ) -> Actor:
     spec = ruleset.class_spec(char_class)
     if xp_target_class is not None and char_class == "elf" and xp_target_class not in spec["dual_classes"]:
         raise ValueError(f"Invalid elf role: {xp_target_class!r}")
     if armor_type not in ruleset.combat["armor_types"]:
         raise ValueError(f"Unknown armor_type: {armor_type!r}")
-    if weapon_id not in ruleset.combat["melee_weapons"]:
+    if weapon_id is not None and weapon_id not in ruleset.combat["melee_weapons"]:
         raise ValueError(f"Unknown weapon_id: {weapon_id!r}")
     if missile_weapon_id is not None and missile_weapon_id not in ruleset.combat["missile_weapons"]:
         raise ValueError(f"Unknown missile_weapon_id: {missile_weapon_id!r}")
+    if posture not in ("front", "rear", "withdrawn", "guarding"):
+        raise ValueError(f"Invalid posture: {posture!r}")
 
     scores = dict(abilities) if abilities is not None else roll_abilities(rng)
     if char_class == "magic_user":
         armor_type = "no_armor"
-        if weapon_id not in ("dagger", "staff"):
+        if weapon_id not in ("dagger", "staff", None):
             weapon_id = "dagger"
         missile_weapon_id = None
     elif char_class == "cleric":
-        if weapon_id not in spec["allowed_weapons"]:
+        if weapon_id is not None and weapon_id not in spec["allowed_weapons"]:
             weapon_id = "mace"
         missile_weapon_id = None
 
     con_mod = ruleset.con_hp_mod(scores["con"])
-    row = ruleset.progression_row(char_class, 1, xp_target_class)
-    raw_die = rng.randint(1, 6)
-    hp_rolls = [raw_die]
-    die_hp = max(1, raw_die + con_mod)
-    extra_dice = 0
-    for _ in range(max(0, int(row["hd_dice"]) - 1)):
-        r = rng.randint(1, 6)
-        hp_rolls.append(r)
-        extra_dice += max(1, r + con_mod)
-    max_hp = die_hp + extra_dice + int(row["hd_pip"])
+    row = ruleset.progression_row(char_class, max(1, int(level)), xp_target_class)
+    if max_hp is not None:
+        resolved_max_hp = max(1, int(max_hp))
+        hp_rolls = [resolved_max_hp]
+    else:
+        raw_die = rng.randint(1, 6)
+        hp_rolls = [raw_die]
+        die_hp = max(1, raw_die + con_mod)
+        extra_dice = 0
+        for _ in range(max(0, int(row["hd_dice"]) - 1)):
+            r = rng.randint(1, 6)
+            hp_rolls.append(r)
+            extra_dice += max(1, r + con_mod)
+        resolved_max_hp = die_hp + extra_dice + int(row["hd_pip"])
+    resolved_hp = max(1, min(resolved_max_hp, int(hp))) if hp is not None else resolved_max_hp
     pack = Container(container_id=f"{actor_id}_pack", kind="backpack", capacity_cn=300, base_weight_cn=80)
 
-    levels = {"fighting_man": 1, "magic_user": 1} if char_class == "elf" else {char_class: 1}
-    xps = {"fighting_man": 0, "magic_user": 0} if char_class == "elf" else {char_class: 0}
+    levels = {"fighting_man": max(1, int(level)), "magic_user": max(1, int(level))} if char_class == "elf" else {char_class: max(1, int(level))}
+    xps = {"fighting_man": max(0, int(xp)), "magic_user": max(0, int(xp))} if char_class == "elf" else {char_class: max(0, int(xp))}
     default_torches = (6 if not is_retainer else 0) if torches is None else int(torches)
     default_oil = 0 if oil_flasks is None else int(oil_flasks)
     default_rations = 7 if not is_retainer else 3
@@ -352,8 +478,8 @@ def build_starter_actor(
         name=name,
         char_class=char_class,
         abilities=scores,
-        max_hp=max_hp,
-        hp=max_hp,
+        max_hp=resolved_max_hp,
+        hp=resolved_hp,
         hp_rolls=hp_rolls,
         armor_type=armor_type,
         weapon_id=weapon_id,
@@ -362,6 +488,7 @@ def build_starter_actor(
         is_retainer=is_retainer,
         monthly_wage_gp=int(monthly_wage_gp),
         treasure_share_ratio=float(treasure_share_ratio),
+        posture=posture,
         xp_target_class=xp_target_class or ("fighting_man" if char_class == "elf" else None),
         class_levels=levels,
         class_xp=xps,
@@ -380,7 +507,8 @@ def build_starter_actor(
 def starter_kit_cost_gp(actor: Actor, ruleset: Ruleset) -> int:
     """Compute canonical gp cost of an actor's starting armor, weapons, light, and pack."""
     cost = int(ruleset.combat["armor_types"][actor.armor_type]["cost_gp"])
-    cost += int(ruleset.combat["melee_weapons"][actor.weapon_id]["cost_gp"])
+    if actor.weapon_id and not actor.weapon_corroded:
+        cost += int(ruleset.combat["melee_weapons"][actor.weapon_id]["cost_gp"])
     for it in actor.items:
         if it in ruleset.combat["melee_weapons"]:
             cost += int(ruleset.combat["melee_weapons"][it]["cost_gp"])
@@ -614,12 +742,22 @@ class Party:
                     src.misc_items.remove("lantern")
                 if "lantern" not in dst.misc_items:
                     dst.misc_items.append("lantern")
+            elif src.weapon_id == item_id and not src.weapon_broken and not src.weapon_corroded:
+                src.weapon_id = None
+                src.weapon_silver = False
+                dst.items.append(item_id)
+            elif src.missile_weapon_id == item_id:
+                src.missile_weapon_id = None
+                dst.items.append(item_id)
             elif item_id in src.items:
                 src.items.remove(item_id)
                 dst.items.append(item_id)
             elif item_id in src.magic_items:
                 src.magic_items.remove(item_id)
                 dst.magic_items.append(item_id)
+            elif item_id in src.misc_items:
+                src.misc_items.remove(item_id)
+                dst.misc_items.append(item_id)
             else:
                 raise ValueError(f"{from_actor_id} does not carry item {item_id!r}")
 
@@ -654,13 +792,32 @@ class Party:
         gems_val = self._extract_physical(actor, gp=gp, ep=ep, sp=sp, cp=cp, gems_count=gems_count)
         dropped_magic: list[str] = []
         dropped_keys: list[str] = []
+        dropped_lantern = False
         if item_id is not None:
-            if item_id in actor.items:
+            if item_id == "lantern":
+                if not actor.has_lantern:
+                    raise ValueError(f"{actor_id} does not carry item 'lantern'")
+                actor.has_lantern = False
+                if "lantern" in actor.misc_items:
+                    actor.misc_items.remove("lantern")
+                dropped_keys.append("lantern")
+                dropped_lantern = True
+            elif actor.weapon_id == item_id and not actor.weapon_broken and not actor.weapon_corroded:
+                actor.weapon_id = None
+                actor.weapon_silver = False
+                dropped_keys.append(item_id)
+            elif actor.missile_weapon_id == item_id:
+                actor.missile_weapon_id = None
+                dropped_keys.append(item_id)
+            elif item_id in actor.items:
                 actor.items.remove(item_id)
                 dropped_keys.append(item_id)
             elif item_id in actor.magic_items:
                 actor.magic_items.remove(item_id)
                 dropped_magic.append(item_id)
+            elif item_id in actor.misc_items:
+                actor.misc_items.remove(item_id)
+                dropped_keys.append(item_id)
             else:
                 raise ValueError(f"{actor_id} does not carry item {item_id!r}")
         return {
@@ -672,6 +829,80 @@ class Party:
             "gems_value_gp": gems_val,
             "magic_items": dropped_magic,
             "key_items": dropped_keys,
+            "dropped_lantern": dropped_lantern,
+        }
+
+    def consume_distraction(
+        self,
+        actor_id: str,
+        *,
+        item_id: str | None = None,
+        rations: int = 0,
+        coins_gp: int = 0,
+    ) -> dict[str, Any]:
+        """Debit an owned item, rations, or coins sacrificed as pursuit distraction before fleeing."""
+        actor = self.actors[actor_id]
+        if not actor.is_alive:
+            raise ValueError(f"Dead actor {actor_id!r} cannot drop a distraction")
+        if item_id is not None:
+            if item_id == "torch":
+                if actor.torches <= 0:
+                    raise ValueError(f"{actor_id} carries no torches to drop")
+                actor.torches -= 1
+                return {"actor_id": actor_id, "kind": "torch", "item_id": "torch", "dropped_to_room": None}
+            if item_id == "oil_flask":
+                if actor.oil_flasks <= 0:
+                    raise ValueError(f"{actor_id} carries no oil flasks to drop")
+                actor.oil_flasks -= 1
+                return {"actor_id": actor_id, "kind": "oil_flask", "item_id": "oil_flask", "dropped_to_room": None}
+            if item_id in ("rations", "rations_standard_week", "rations_iron_week"):
+                if actor.rations_days <= 0:
+                    raise ValueError(f"{actor_id} has no rations to drop")
+                actor.rations_days -= 1
+                return {"actor_id": actor_id, "kind": "rations", "rations": 1, "dropped_to_room": None}
+            dropped = self.drop_treasure(actor_id=actor_id, item_id=item_id)
+            return {"actor_id": actor_id, "kind": "item", "item_id": item_id, "dropped_to_room": dropped}
+        if rations > 0:
+            if actor.rations_days < rations:
+                raise ValueError(f"{actor_id} has only {actor.rations_days} days of rations")
+            actor.rations_days -= rations
+            return {"actor_id": actor_id, "kind": "rations", "rations": rations, "dropped_to_room": None}
+        if coins_gp > 0:
+            dropped = self.drop_treasure(actor_id=actor_id, gp=coins_gp)
+            return {"actor_id": actor_id, "kind": "coins", "gp": coins_gp, "dropped_to_room": dropped}
+        if actor.rations_days >= 1:
+            actor.rations_days -= 1
+            return {"actor_id": actor_id, "kind": "rations", "rations": 1, "dropped_to_room": None}
+        raise ValueError(
+            "distraction_drop requires owning food rations or specifying an owned distraction_item / distraction_coins_gp"
+        )
+
+    def set_formation(
+        self,
+        *,
+        order: list[str] | None = None,
+        postures: dict[str, str] | None = None,
+        current_node_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Update marching order and per-actor tactical posture ('front', 'rear', 'guarding')."""
+        if order is not None:
+            if set(order) != set(self.actors.keys()) or len(order) != len(self.actors):
+                raise ValueError("Formation 'order' must list each party actor_id exactly once")
+            self.actors = {aid: self.actors[aid] for aid in order}
+        if postures is not None:
+            for aid, pos in postures.items():
+                if aid not in self.actors:
+                    raise ValueError(f"Unknown actor_id in postures: {aid!r}")
+                clean_pos = str(pos).strip().lower()
+                if clean_pos not in ("front", "rear", "guarding"):
+                    raise ValueError(f"Invalid formation posture {pos!r}; expected 'front', 'rear', or 'guarding'")
+                actor = self.actors[aid]
+                actor.posture = clean_pos
+                actor.posted_node_id = current_node_id if clean_pos == "guarding" else None
+        return {
+            "order": list(self.actors.keys()),
+            "postures": {aid: a.posture for aid, a in self.actors.items()},
+            "posted_nodes": {aid: a.posted_node_id for aid, a in self.actors.items() if a.posted_node_id},
         }
 
     def loot_fallen(self, from_actor_id: str, to_actor_id: str) -> dict[str, Any]:
@@ -824,10 +1055,11 @@ class Party:
             if isinstance(allowed_wep, list) and item_id not in allowed_wep:
                 raise ValueError(f"{actor.char_class} cannot wield {item_id}")
             self.surface_bank_gp -= cost
-            if not actor.weapon_broken and actor.weapon_id and actor.weapon_id != item_id:
+            if not actor.weapon_broken and not actor.weapon_corroded and actor.weapon_id and actor.weapon_id != item_id:
                 actor.items.append(actor.weapon_id)
             actor.weapon_id = item_id
             actor.weapon_broken = False
+            actor.weapon_corroded = False
             actor.weapon_silver = False
             return {"bought": item_id, "cost_gp": cost, "bank_gp": self.surface_bank_gp}
 
@@ -859,10 +1091,11 @@ class Party:
         elif item_id in ("arrows_20", "quarrels_30"):
             actor.ammo += int(entry["ammo"]) * qty
         elif item_id == "silver_dagger":
-            if not actor.weapon_broken and actor.weapon_id and actor.weapon_id != "dagger":
+            if not actor.weapon_broken and not actor.weapon_corroded and actor.weapon_id and actor.weapon_id != "dagger":
                 actor.items.append(actor.weapon_id)
             actor.weapon_id = "dagger"
             actor.weapon_broken = False
+            actor.weapon_corroded = False
             actor.weapon_silver = True
         elif item_id == "lantern":
             actor.has_lantern = True
@@ -1157,6 +1390,9 @@ class Party:
                 "awarded_xp": gain,
             }
             actor.shaken_fled = False
+            actor.encounter_withdrawn = False
+            actor.posture = "front"
+            actor.posted_node_id = None
             if actor.is_retainer:
                 payout = round(unit_treasure * share_weight)
                 treasure_payouts[actor.actor_id] = payout

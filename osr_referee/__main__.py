@@ -7,9 +7,14 @@ import json
 import os
 from pathlib import Path
 
-from .campaign import build_session_summary, render_summary_markdown, resolve_campaign_paths
+from .campaign import (
+    build_session_summary,
+    format_dispatch_channels,
+    render_summary_markdown,
+    resolve_campaign_paths,
+)
 from .dungeon import load_sealed_deck_file
-from .module import load_module_file
+from .module import load_module_file, load_world_state_file
 from .protocol import audit_session, replay_from_ledger, RefereeSession
 
 
@@ -22,6 +27,12 @@ def _add_common_args(subparser: argparse.ArgumentParser) -> None:
         type=Path,
         default=None,
         help="Optional sealed deck JSON (or OSR_SEALED_DECK)",
+    )
+    subparser.add_argument(
+        "--world-state",
+        type=Path,
+        default=None,
+        help="Optional campaign world-state overlay JSON (or OSR_WORLD_STATE)",
     )
     subparser.add_argument("--deck-secret", default=None, help="Optional secret used to salt sealed deck commitments")
     subparser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")
@@ -46,10 +57,16 @@ def main(argv: list[str] | None = None) -> int:
     p_disp.add_argument("--action", required=True)
     p_disp.add_argument("--params", default="{}")
     p_disp.add_argument("--view", action="store_true", help="Also emit updated player_view in output")
+    p_disp.add_argument("--dry-run", action="store_true", help="Validate and preview action without mutating ledger")
+    p_disp.add_argument("--concise", action="store_true", help="Emit concise separated channels instead of verbose payload")
     _add_common_args(p_disp)
 
     p_view = sub.add_parser("view", help="Inspect sanitized player_view for a ledger")
     _add_common_args(p_view)
+
+    p_sheet = sub.add_parser("sheet", help="Inspect read-only itemized actor sheets and loads")
+    p_sheet.add_argument("--actor", default=None, help="Optional actor_id or unambiguous actor name")
+    _add_common_args(p_sheet)
 
     p_rview = sub.add_parser("referee-view", help="Inspect current-node referee notes and sensed clues")
     p_rview.add_argument("--node-id", default=None)
@@ -71,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             ledger=args.ledger,
             module=args.module,
             sealed_deck=args.sealed_deck,
+            world_state=args.world_state,
             party_json=getattr(args, "party_json", None),
             deck_secret=args.deck_secret,
             env=os.environ,
@@ -81,10 +99,12 @@ def main(argv: list[str] | None = None) -> int:
     ledger_path: Path = paths["ledger_path"]
     module_path: Path | None = paths["module_path"]
     sealed_deck_path: Path | None = paths["sealed_deck_path"]
+    world_state_path: Path | None = paths["world_state_path"]
     party_json_path: Path | None = paths["party_json_path"]
 
     module_spec = load_module_file(module_path) if module_path is not None else None
     deck_spec = load_sealed_deck_file(sealed_deck_path) if sealed_deck_path is not None else None
+    world_state_spec = load_world_state_file(world_state_path) if world_state_path is not None else None
     sealed_cards = deck_spec["cards"] if deck_spec is not None else None
     sealed_salts = deck_spec["salts"] if deck_spec is not None else None
     deck_secret = args.deck_secret or (deck_spec.get("deck_secret") if deck_spec else None) or "default-demo-deck"
@@ -110,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
             deck_secret=deck_secret,
             party_spec=party_spec,
             module_spec=module_spec,
+            world_state=world_state_spec,
         )
         ledger_path.parent.mkdir(parents=True, exist_ok=True)
         ledger_path.write_text(session.ledger.to_jsonl(), encoding="utf-8")
@@ -123,19 +144,48 @@ def main(argv: list[str] | None = None) -> int:
         sealed_salts=sealed_salts,
         deck_secret=deck_secret,
         module_spec=module_spec,
+        world_state=world_state_spec,
     )
 
     if args.cmd == "dispatch":
         params = json.loads(args.params)
+        if args.dry_run:
+            prev = session.preview_dispatch(args.action, params)
+            print(_dump(prev, args.pretty))
+            return 0 if prev.get("ok", False) else 1
+        before_view = session.player_view()
         out = session.dispatch(args.command_id, args.action, params)
         ledger_path.write_text(session.ledger.to_jsonl(), encoding="utf-8")
-        if args.view:
-            out["player_view"] = session.player_view()
-        print(_dump(out, args.pretty))
+        after_view = session.player_view()
+        channels = format_dispatch_channels(args.action, out, before_view, after_view)
+        if args.concise:
+            payload: dict[str, object] = {
+                "ok": bool(out.get("ok", False)),
+                "command_id": out.get("command_id", args.command_id),
+                "action": args.action,
+                "channels": channels,
+            }
+            if args.view:
+                payload["player_view"] = after_view
+            print(_dump(payload, args.pretty))
+        else:
+            out["channels"] = channels
+            if args.view:
+                out["player_view"] = after_view
+            print(_dump(out, args.pretty))
         return 0 if out.get("ok", False) else 1
 
     if args.cmd == "view":
         print(_dump(session.player_view(), args.pretty))
+        return 0
+
+    if args.cmd == "sheet":
+        try:
+            sheets = session.actor_sheets(actor_query=args.actor)
+        except ValueError as exc:
+            print(_dump({"ok": False, "error": "ValueError", "detail": str(exc)}, args.pretty))
+            return 1
+        print(_dump({"sheets": sheets}, args.pretty))
         return 0
 
     if args.cmd == "referee-view":

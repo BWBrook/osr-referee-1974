@@ -264,7 +264,7 @@ class TestTranche3PlaytestFixes(unittest.TestCase):
             enc = Encounter("E_r", "N000", 1, 1, [MonsterInstance("m1", "goblin", "Goblin", 4, 4, 6, "leather_shield", True, 1, -1, 1, "1d6", 7, False, "chaos", {"class": "fighting_man", "level": 1}, 100, "g")], "hostile", 3, False, False, False, 20, initial_count=1)
             mc1 = _check_morale_table213(enc, party, RngBank(f"retm-{i}").stream("combat"), rs)
             if mc1["retainer_morale"] and not mc1["retainer_morale"][0]["holds"]:
-                self.assertTrue(ret.shaken_fled)
+                self.assertTrue(ret.shaken_fled or ret.encounter_withdrawn)
                 mc2 = _check_morale_table213(enc, party, RngBank(f"retm2-{i}").stream("combat"), rs)
                 self.assertEqual(mc2["retainer_morale"], [])
                 break

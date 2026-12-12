@@ -24,6 +24,7 @@ class TurnState:
     permanent_light: bool = False
     light_carrier_id: str | None = None
     wandering_checks_total: int = 0
+    combat_rounds_accumulated: int = 0
 
     def is_fatigued(self, ruleset: Ruleset) -> bool:
         return self.rest_debt > int(ruleset.exploration["rest_rules"]["max_debt_before_fatigue"])
@@ -69,6 +70,7 @@ class TurnState:
     def reset_surface_clocks(self) -> None:
         self.extinguish_light()
         self.rest_debt = 0
+        self.combat_rounds_accumulated = 0
 
     def effective_feet_per_turn(self, party: Party, ruleset: Ruleset) -> int:
         if not party.living_members():
@@ -100,6 +102,7 @@ class TurnState:
         pursuit_exhaustion: bool = False,
         auto_relight: bool = True,
         wandering_enabled: bool = True,
+        add_minutes: bool = True,
     ) -> dict[str, Any]:
         wandering_target = int(ruleset.exploration["checks"]["wandering_d6_target"])
         rolls: list[int] = []
@@ -110,7 +113,8 @@ class TurnState:
         for _ in range(max(1, count)):
             self.turn_num += 1
             self.campaign_turns_total += 1
-            self.minutes_elapsed += int(ruleset.exploration["turn_minutes"])
+            if add_minutes:
+                self.minutes_elapsed += int(ruleset.exploration["turn_minutes"])
 
             if self.light_carrier_id and not self.permanent_light and self.magic_light_turns == 0:
                 carrier = party.actors.get(self.light_carrier_id)
@@ -178,6 +182,53 @@ class TurnState:
             "light_event": light_event,
             "wandering_rolls": rolls,
             "wandering_triggered": triggered,
+        }
+
+    def record_combat_round(
+        self,
+        party: Party,
+        rng: DiceStream,
+        ruleset: Ruleset,
+        *,
+        round_num: int,
+        wandering_enabled: bool = True,
+    ) -> dict[str, Any]:
+        """Advance 1 combat minute, roll periodic noise checks without burning oil, and tick 1 turn per 10 rounds."""
+        self.minutes_elapsed += 1
+        self.combat_rounds_accumulated += 1
+        noise_interval = int(ruleset.exploration["checks"]["extended_melee_noise_round"])
+        wandering_target = int(ruleset.exploration["checks"]["wandering_d6_target"])
+        noise_roll: int | None = None
+        noise_triggered = False
+        if wandering_enabled and noise_interval > 0 and round_num % noise_interval == 0:
+            noise_roll = rng.randint(1, 6)
+            self.wandering_checks_total += 1
+            noise_triggered = noise_roll >= wandering_target
+
+        turn_res: dict[str, Any] | None = None
+        if self.combat_rounds_accumulated >= 10:
+            self.combat_rounds_accumulated -= 10
+            turn_res = self.advance_turns(
+                party,
+                rng,
+                ruleset,
+                count=1,
+                action="combat",
+                loud_noise=False,
+                auto_relight=True,
+                wandering_enabled=wandering_enabled,
+                add_minutes=False,
+            )
+
+        wandering_triggered = noise_triggered or bool(turn_res and turn_res.get("wandering_triggered"))
+        return {
+            "minutes_added": 1,
+            "minutes_elapsed": self.minutes_elapsed,
+            "combat_rounds_accumulated": self.combat_rounds_accumulated,
+            "noise_check_roll": noise_roll,
+            "wandering_triggered": wandering_triggered,
+            "exploration_turn_ticked": turn_res is not None,
+            "turn": turn_res,
         }
 
     def check_door_force(self, rng: DiceStream, ruleset: Ruleset) -> dict[str, Any]:
