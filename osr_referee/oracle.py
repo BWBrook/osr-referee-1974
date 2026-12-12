@@ -29,6 +29,7 @@ class Oracle:
     def __init__(self) -> None:
         self.facts: dict[str, dict[str, Any]] = {}
         self.history: list[dict[str, Any]] = []
+        self.sparks: list[dict[str, str]] = []
         self.duplicate_attempts: list[dict[str, Any]] = []
 
     def ask_yes_no(
@@ -94,7 +95,9 @@ class Oracle:
     def spark(self, rng: DiceStream, ruleset: Ruleset) -> dict[str, str]:
         verb = rng.choice(ruleset.oracles["spark_verbs"])
         aspect = rng.choice(ruleset.oracles["spark_aspects"])
-        return {"verb": verb, "aspect": aspect, "prompt": f"{verb} {aspect}"}
+        record = {"verb": verb, "aspect": aspect, "prompt": f"{verb} {aspect}"}
+        self.sparks.append(dict(record))
+        return record
 
     def bias_histogram(self) -> dict[str, Any]:
         counts = Counter(row["likelihood"] for row in self.history)

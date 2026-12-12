@@ -17,6 +17,12 @@ from .party import Actor, Party, build_starter_actor, starter_kit_cost_gp
 from .rules import Ruleset
 
 _DISALLOWED_PUBLIC_KEYS = {"force_monster_id", "force_count", "damage", "range_ft", "loud_noise"}
+_ALLOWED_NOTE_SCOPES = ("room", "npc", "faction", "rumor", "spark", "session")
+_ALLOWED_NOTE_VISIBILITIES = ("public", "referee")
+_ALLOWED_NOTE_STATUSES = ("active", "resolved")
+_MAX_NOTE_TEXT_LEN = 1000
+_MAX_NOTE_TITLE_LEN = 120
+_UNSET = object()
 
 
 class RefereeSession:
@@ -122,6 +128,7 @@ class RefereeSession:
         self.sensed_nodes: set[str] = set()
         self.discovered_clues: set[str] = set()
         self.situational_mods: list[dict[str, Any]] = []
+        self.notes: list[dict[str, Any]] = []
 
         if not _from_replay:
             init_params: dict[str, Any] = {
@@ -167,6 +174,7 @@ class RefereeSession:
             "sensed_nodes": set(self.sensed_nodes),
             "discovered_clues": set(self.discovered_clues),
             "situational_mods": copy.deepcopy(self.situational_mods),
+            "notes": copy.deepcopy(self.notes),
         }
 
     def _restore(self, snap: dict[str, Any]) -> None:
@@ -180,6 +188,28 @@ class RefereeSession:
         self.sensed_nodes = snap["sensed_nodes"]
         self.discovered_clues = snap["discovered_clues"]
         self.situational_mods = snap["situational_mods"]
+        self.notes = snap["notes"]
+
+    def _active_notes(
+        self,
+        *,
+        visibility: str | None = None,
+        node_id: Any = _UNSET,
+        exclude_node_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        superseded = {str(n["supersedes"]) for n in self.notes if n.get("supersedes")}
+        out: list[dict[str, Any]] = []
+        for note in self.notes:
+            if note["note_id"] in superseded:
+                continue
+            if visibility is not None and note["visibility"] != visibility:
+                continue
+            if node_id is not _UNSET and note.get("node_id") != node_id:
+                continue
+            if exclude_node_id is not None and note.get("node_id") == exclude_node_id:
+                continue
+            out.append(copy.deepcopy(note))
+        return out
 
     def dispatch(self, command_id: str, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         if not command_id or command_id == "session_init":
@@ -1195,6 +1225,84 @@ class RefereeSession:
         if action == "oracle_spark":
             return self.oracle.spark(self.rng.stream("oracle"), self.ruleset)
 
+        if action == "record_note":
+            raw_text = args.get("text")
+            if not isinstance(raw_text, str):
+                raise ValueError("Note 'text' must be a non-empty string")
+            text = raw_text.strip()
+            if not text or len(text) > _MAX_NOTE_TEXT_LEN:
+                raise ValueError(f"Note 'text' must be 1..{_MAX_NOTE_TEXT_LEN} characters")
+
+            scope = str(args.get("scope", "session")).strip().lower()
+            if scope not in _ALLOWED_NOTE_SCOPES:
+                raise ValueError(f"Invalid note scope: {scope!r}")
+
+            visibility = str(args.get("visibility", "referee")).strip().lower()
+            if visibility not in _ALLOWED_NOTE_VISIBILITIES:
+                raise ValueError(f"Invalid note visibility: {visibility!r}")
+
+            status = str(args.get("status", "active")).strip().lower()
+            if status not in _ALLOWED_NOTE_STATUSES:
+                raise ValueError(f"Invalid note status: {status!r}")
+
+            raw_title = args.get("title", "")
+            if not isinstance(raw_title, str):
+                raise ValueError("Note 'title' must be a string")
+            title = raw_title.strip()
+            if len(title) > _MAX_NOTE_TITLE_LEN:
+                raise ValueError(f"Note 'title' exceeds {_MAX_NOTE_TITLE_LEN} characters")
+
+            raw_tags = args.get("tags", [])
+            if not isinstance(raw_tags, list):
+                raise ValueError("Note 'tags' must be a list of strings")
+            tags: list[str] = []
+            seen_tags: set[str] = set()
+            for t in raw_tags:
+                if not isinstance(t, str):
+                    raise ValueError("Each note tag must be a string")
+                clean_t = t.strip().lower()
+                if clean_t and clean_t not in seen_tags:
+                    seen_tags.add(clean_t)
+                    tags.append(clean_t)
+
+            node_id = args.get("node_id")
+            if scope == "room" and node_id is None:
+                node_id = self.dungeon.current_node_id
+            if node_id is not None:
+                if not isinstance(node_id, str) or not node_id.strip():
+                    raise ValueError("Note 'node_id' must be a non-empty string when provided")
+                node_id = node_id.strip()
+                if node_id not in self.dungeon.nodes:
+                    raise ValueError(f"Unknown dungeon node_id: {node_id!r}")
+                if visibility == "public" and not self.dungeon.nodes[node_id].visited:
+                    raise PermissionError("Cannot attach a public note to an unvisited node")
+
+            supersedes = args.get("supersedes")
+            if supersedes is not None:
+                if not isinstance(supersedes, str) or not supersedes.strip():
+                    raise ValueError("Note 'supersedes' must be a non-empty note_id")
+                supersedes = supersedes.strip()
+                existing_ids = {n["note_id"] for n in self.notes}
+                if supersedes not in existing_ids:
+                    raise ValueError(f"Unknown superseded note_id: {supersedes!r}")
+
+            note = {
+                "note_id": f"N{len(self.notes) + 1:03d}",
+                "scope": scope,
+                "visibility": visibility,
+                "status": status,
+                "node_id": node_id,
+                "title": title,
+                "text": text,
+                "tags": tags,
+                "supersedes": supersedes,
+                "phase": self.party.phase,
+                "turn_num": self.turns.turn_num,
+                "campaign_turns_total": self.turns.campaign_turns_total,
+            }
+            self.notes.append(note)
+            return {"note": copy.deepcopy(note), "total_notes": len(self.notes)}
+
         if action == "return_to_surface":
             self._require_no_active_encounter()
             if self.party.phase == "dungeon" and self.dungeon.current_node_id not in self.dungeon.surface_exit_node_ids:
@@ -1248,13 +1356,13 @@ class RefereeSession:
             active_riddle = str(cur.special_event.get("prompt", ""))
         found_clues = [str(cl["text"]) for cl in cur.search_clues if cl.get("found")]
         if not self.party.living_members():
-            legal_actions = ["apply_heir"]
+            legal_actions = ["apply_heir", "record_note"]
         elif self.party.phase == "surface":
-            legal_actions = ["buy_gear", "add_retainer", "sweeten_hire", "rest_day", "level_up", "prepare_spells", "set_elf_role", "transfer", "enter_dungeon"]
+            legal_actions = ["buy_gear", "add_retainer", "sweeten_hire", "rest_day", "level_up", "prepare_spells", "set_elf_role", "transfer", "enter_dungeon", "record_note"]
         elif encounter_pub is not None:
-            legal_actions = encounter_pub["legal_actions"] + ["drop_treasure", "transfer"]
+            legal_actions = encounter_pub["legal_actions"] + ["drop_treasure", "transfer", "record_note"]
         else:
-            legal_actions = ["move_to", "search_room", "listen", "examine", "rest_turn", "light_source", "extinguish_light", "transfer", "drop_treasure", "cast_spell", "use_item", "equip_weapon"]
+            legal_actions = ["move_to", "search_room", "listen", "examine", "rest_turn", "light_source", "extinguish_light", "transfer", "drop_treasure", "cast_spell", "use_item", "equip_weapon", "record_note"]
             if room_treasure and not room_treasure.get("guarded_by_truce"):
                 legal_actions.append("take_treasure")
             if cur.trap and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
@@ -1312,7 +1420,9 @@ class RefereeSession:
                     "active_riddle": active_riddle,
                     "unclaimed_treasure": room_treasure,
                     "cave_or_pool": cur.cave_or_pool,
+                    "public_notes": self._active_notes(visibility="public", node_id=cur.node_id),
                 },
+                "public_notes": self._active_notes(visibility="public", node_id=None),
                 "ascii_map": render_ascii_map(self.dungeon, depth=cur.depth, include_unvisited=False),
                 "active_encounter": encounter_pub,
                 "sealed_commitments": [c["sha256"] for c in self.deck.commitments],
@@ -1336,10 +1446,27 @@ class RefereeSession:
                 "has_unclaimed_treasure": bool(n.treasure and not n.treasure.get("claimed")),
                 "has_trap": bool(n.trap and not n.trap.get("disarmed")),
             }
+        superseded_count = len({str(n["supersedes"]) for n in self.notes if n.get("supersedes")})
+        settled_facts = [
+            {
+                "fact_key": r["fact_key"],
+                "question": r["question"],
+                "outcome": r["outcome"],
+                "likelihood": r["likelihood"],
+                "beneficiary": r["beneficiary"],
+                "complication": r["complication"]["text"] if r.get("complication") else None,
+            }
+            for r in self.oracle.history
+        ]
         return {
             "current_node_id": cur.node_id,
             "current_node_referee_notes": cur.referee_notes,
             "sensed_nodes": unlocked,
+            "current_node_notes": self._active_notes(node_id=cur.node_id),
+            "campaign_notes": self._active_notes(exclude_node_id=cur.node_id),
+            "superseded_notes_count": superseded_count,
+            "settled_oracle_facts": settled_facts,
+            "oracle_sparks": copy.deepcopy(self.oracle.sparks),
         }
 
 
@@ -1399,6 +1526,7 @@ def audit_session(ledger: Ledger, deck: SealedDeck | None = None) -> dict[str, A
         "dead_actor_guard_ok": dead_guard_ok,
         "sealed_reveals_valid": reveals_valid,
         "oracle_queries": len(oracle_rows),
+        "notes_count": sum(1 for ev in ledger.events if ev.kind == "record_note"),
         "duplicate_fact_key_attempts": dup_attempts,
         "party_favorable_ratio": round(party_ratio, 3),
         "overall_yes_ratio": round(yes_ratio, 3),
@@ -1440,6 +1568,9 @@ def replay_from_ledger(
         module_spec=module_spec,
         _from_replay=False,
     )
+    expected_commitments = genesis_params.get("deck_commitments")
+    if expected_commitments is not None and session.deck.commitments != expected_commitments:
+        raise ValueError("Sealed deck commitments mismatch during ledger replay")
     outputs = []
     for ev in imported.events[1:]:
         if ev.kind == "refused_oracle_duplicate":

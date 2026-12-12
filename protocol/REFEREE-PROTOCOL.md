@@ -9,24 +9,39 @@
    - World-fact uncertainties go through `oracle_yes_no` with declared `likelihood`, `ability_shift`, `reason`, `beneficiary`, and unique `fact_key`.
    - Situational adjustments on `parley`, `combat_round` morale, `add_retainer`, and `sweeten_hire` accept a bounded `situational_mod` in `-2..+2` paired with a mandatory `reason` string; the ledger audits skew automatically.
 3. **Information Boundary (`view` vs `referee-view`):**
-   - `view` (`player_view()`) exposes party abilities, per-actor coins/containers/items, `effective_feet_per_turn`, `encumbrance_bands` (`750/1000/1500/3000`), `legal_actions`, `current_room.read_aloud`, `on_enter_clues`, `features_available`, untraversed exit fog (`explored: false`), coarse monster handles (`monsters[]`), and `threat_readout`.
-   - `referee-view` exposes `current_node_referee_notes` and `sensed_nodes` unlocked by listening or divination—never unread rooms or unrevealed `SealedDeck` cards.
-4. **Atomic Replayable Ledger:** Failed commands roll back state and PRNG counters cleanly (`session_init` records rolled starting gold, kit charge, ability scores, and HP dice).
+   - `view` (`player_view()`) exposes party abilities, per-actor coins/containers/items, `effective_feet_per_turn`, `encumbrance_bands` (`750/1000/1500/3000`), `legal_actions`, `current_room.read_aloud`, `on_enter_clues`, `features_available`, untraversed exit fog (`explored: false`), coarse monster handles (`monsters[]`), `threat_readout`, and `public_notes`.
+   - `referee-view` exposes `current_node_referee_notes`, `sensed_nodes` (unlocked by listening or divination), `current_node_notes`, `campaign_notes`, `settled_oracle_facts`, and `oracle_sparks`—never unread rooms or unrevealed `SealedDeck` cards.
+4. **Atomic Replayable Ledger:** Failed commands roll back state and PRNG counters cleanly (`session_init` records rolled starting gold, kit charge, ability scores, HP dice, and sealed-deck commitments).
 
-## CLI Quick Reference
+## Campaign Layout & CLI Quick Reference
+
+Store live sessions outside git tracking using one self-contained directory per adventure (`--campaign` / `OSR_CAMPAIGN`), defaulting to `local/campaigns/<slug>/` or any path outside the repository:
+
+```text
+<campaign_dir>/
+  party.json         # optional starting PC spec (auto-loaded by init)
+  ledger.jsonl       # hash-chained mechanical + canonical note log
+  sealed_deck.json   # optional pre-generated mystery cards (hash-committed at init)
+  chronicle.md       # optional player-safe recap written by `summary --scope player --markdown --out`
+```
+
+Optional `sealed_deck.json` schema: `{"deck_id": "...", "deck_secret": "...", "cards": [{"id": "...", "kind": "revelation|hazard|parley", "title": "...", "payload": {...}}], "salts": [...]}` (`deck_secret` and `salts` are optional).
 
 Set environment defaults to avoid repeating file paths:
 
 ```bash
-export OSR_LEDGER=/path/to/session.jsonl
-export OSR_MODULE=/path/to/module.json   # omit for procedural dungeon mode
+export OSR_CAMPAIGN=/path/to/campaign_dir   # resolves ledger.jsonl and optional party.json / module.json / sealed_deck.json
+export OSR_LEDGER=/path/to/session.jsonl    # optional explicit override
+export OSR_MODULE=/path/to/module.json      # omit for procedural dungeon mode
+export OSR_SEALED_DECK=/path/to/deck.json   # optional explicit override
 ```
 
 Subcommands:
-- `python3 -m osr_referee init --seed <seed> [--party-json party.json] [--pretty]`
+- `python3 -m osr_referee init --seed <seed> [--party-json party.json] [--force] [--pretty]` (refuses to overwrite a non-empty ledger unless `--force` is passed)
 - `python3 -m osr_referee dispatch --command-id <id> --action <action> --params '<json>' [--view] [--pretty]`
 - `python3 -m osr_referee view [--pretty]`
 - `python3 -m osr_referee referee-view [--node-id <id>] [--pretty]`
+- `python3 -m osr_referee summary [--scope referee|player] [--markdown] [--out <path>] [--pretty]`
 - `python3 -m osr_referee audit [--pretty]`
 
 ## Complete Dispatch Action Reference
@@ -72,6 +87,7 @@ Subcommands:
 | `answer_riddle` | `answer` | Resolves active room `riddle_gate`. |
 | `use_item` / `equip_weapon` | `item_id` / `weapon_id` | Uses healing potion (`1d6+1` HP) or equips carried spare melee weapon out of combat. |
 | `cast_spell` | `actor_id`, `spell_id` | Out-of-combat casting (`target_ids`, `reversed`); advances 1 turn in dungeon. |
+| `record_note` | `text` | Zero-cost canonical note logged in ledger (`scope`: `room`\|`npc`\|`faction`\|`rumor`\|`spark`\|`session`; `visibility`: `referee`\|`public`; `status`: `active`\|`resolved`; optional `node_id`, `title`, `tags`, `supersedes`). Public notes reject unvisited nodes. |
 | `return_to_surface` | — | Valid from any `surface_exit`. Resets light/rest clocks, pays retainer treasure shares & accrued wages, banks remaining gp, settles `100 XP/HD` defeated-monster + `1 gp = 1 XP` treasure shares (`1.0` PC / `0.5` retainer, adjusted by prime requisite). |
 
 ### Combat & Encounter Resolution

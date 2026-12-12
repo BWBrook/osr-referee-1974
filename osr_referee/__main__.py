@@ -7,14 +7,23 @@ import json
 import os
 from pathlib import Path
 
+from .campaign import build_session_summary, render_summary_markdown, resolve_campaign_paths
+from .dungeon import load_sealed_deck_file
 from .module import load_module_file
 from .protocol import audit_session, replay_from_ledger, RefereeSession
 
 
 def _add_common_args(subparser: argparse.ArgumentParser) -> None:
+    subparser.add_argument("--campaign", type=Path, default=None, help="Campaign directory (or OSR_CAMPAIGN)")
     subparser.add_argument("--ledger", type=Path, default=None, help="Path to ledger JSONL (or OSR_LEDGER)")
     subparser.add_argument("--module", type=Path, default=None, help="Optional authored module JSON (or OSR_MODULE)")
-    subparser.add_argument("--deck-secret", default="default-demo-deck")
+    subparser.add_argument(
+        "--sealed-deck",
+        type=Path,
+        default=None,
+        help="Optional sealed deck JSON (or OSR_SEALED_DECK)",
+    )
+    subparser.add_argument("--deck-secret", default=None, help="Optional secret used to salt sealed deck commitments")
     subparser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")
 
 
@@ -29,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     p_init = sub.add_parser("init", help="Initialize a new session ledger")
     p_init.add_argument("--seed", required=True)
     p_init.add_argument("--party-json", type=Path, default=None)
+    p_init.add_argument("--force", action="store_true", help="Overwrite an existing non-empty ledger")
     _add_common_args(p_init)
 
     p_disp = sub.add_parser("dispatch", help="Apply one action command to a ledger")
@@ -48,21 +58,56 @@ def main(argv: list[str] | None = None) -> int:
     p_aud = sub.add_parser("audit", help="Run semantic guardrail audit on a ledger")
     _add_common_args(p_aud)
 
-    args = parser.parse_args(argv)
-    ledger_env = os.environ.get("OSR_LEDGER")
-    ledger_path = args.ledger if args.ledger is not None else (Path(ledger_env) if ledger_env else None)
-    if ledger_path is None:
-        parser.error("--ledger or OSR_LEDGER environment variable is required")
+    p_sum = sub.add_parser("summary", help="Render campaign resume briefing or player chronicle")
+    p_sum.add_argument("--scope", choices=("referee", "player"), default="referee")
+    p_sum.add_argument("--markdown", action="store_true", help="Emit Markdown instead of JSON")
+    p_sum.add_argument("--out", type=Path, default=None, help="Optional output file path")
+    _add_common_args(p_sum)
 
-    mod_env = os.environ.get("OSR_MODULE")
-    module_path = args.module if args.module is not None else (Path(mod_env) if mod_env else None)
+    args = parser.parse_args(argv)
+    try:
+        paths = resolve_campaign_paths(
+            campaign_dir=args.campaign,
+            ledger=args.ledger,
+            module=args.module,
+            sealed_deck=args.sealed_deck,
+            party_json=getattr(args, "party_json", None),
+            deck_secret=args.deck_secret,
+            env=os.environ,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    ledger_path: Path = paths["ledger_path"]
+    module_path: Path | None = paths["module_path"]
+    sealed_deck_path: Path | None = paths["sealed_deck_path"]
+    party_json_path: Path | None = paths["party_json_path"]
+
     module_spec = load_module_file(module_path) if module_path is not None else None
+    deck_spec = load_sealed_deck_file(sealed_deck_path) if sealed_deck_path is not None else None
+    sealed_cards = deck_spec["cards"] if deck_spec is not None else None
+    sealed_salts = deck_spec["salts"] if deck_spec is not None else None
+    deck_secret = args.deck_secret or (deck_spec.get("deck_secret") if deck_spec else None) or "default-demo-deck"
 
     if args.cmd == "init":
-        party_spec = json.loads(args.party_json.read_text(encoding="utf-8")) if args.party_json is not None else None
+        if ledger_path.exists() and ledger_path.stat().st_size > 0 and not args.force:
+            print(
+                _dump(
+                    {
+                        "ok": False,
+                        "error": "ledger_exists",
+                        "detail": f"Ledger already exists at {ledger_path}; pass --force to overwrite",
+                    },
+                    args.pretty,
+                )
+            )
+            return 1
+        party_spec = json.loads(party_json_path.read_text(encoding="utf-8")) if party_json_path is not None else None
         session = RefereeSession(
             master_seed=args.seed,
-            deck_secret=args.deck_secret,
+            sealed_cards=sealed_cards,
+            sealed_salts=sealed_salts,
+            deck_secret=deck_secret,
             party_spec=party_spec,
             module_spec=module_spec,
         )
@@ -72,7 +117,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     text = ledger_path.read_text(encoding="utf-8")
-    session, _ = replay_from_ledger(text, deck_secret=args.deck_secret, module_spec=module_spec)
+    session, _ = replay_from_ledger(
+        text,
+        sealed_cards=sealed_cards,
+        sealed_salts=sealed_salts,
+        deck_secret=deck_secret,
+        module_spec=module_spec,
+    )
 
     if args.cmd == "dispatch":
         params = json.loads(args.params)
@@ -93,6 +144,26 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "audit":
         print(_dump(audit_session(session.ledger, session.deck), args.pretty))
+        return 0
+
+    if args.cmd == "summary":
+        payload = build_session_summary(session, scope=args.scope)
+        rendered = render_summary_markdown(payload) if args.markdown else _dump(payload, args.pretty)
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered if rendered.endswith("\n") else rendered + "\n", encoding="utf-8")
+            print(
+                _dump(
+                    {
+                        "written": str(args.out),
+                        "scope": args.scope,
+                        "format": "markdown" if args.markdown else "json",
+                    },
+                    args.pretty,
+                )
+            )
+        else:
+            print(rendered, end="" if rendered.endswith("\n") else "\n")
         return 0
 
     return 2

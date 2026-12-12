@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from .dice import DiceStream, RngBank, roll_dice
@@ -84,6 +85,56 @@ class SealedDeck:
         expected = self.commitments[idx]["sha256"]
         payload = json.dumps({"salt": record["salt"], "card": record["card"]}, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest() == expected
+
+
+def validate_sealed_deck_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize a custom SealedDeck JSON payload."""
+    if not isinstance(spec, dict):
+        raise ValueError("Sealed deck specification must be a JSON object")
+    cards = spec.get("cards")
+    if not isinstance(cards, list) or not cards:
+        raise ValueError("Sealed deck 'cards' must be a non-empty list")
+
+    norm_cards: list[dict[str, Any]] = []
+    for idx, card in enumerate(cards):
+        if not isinstance(card, dict):
+            raise ValueError(f"Sealed deck card at index {idx} must be an object")
+        cid = card.get("id")
+        title = card.get("title")
+        if not isinstance(cid, str) or not cid.strip():
+            raise ValueError(f"Sealed deck card at index {idx} requires non-empty string 'id'")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(f"Sealed deck card at index {idx} requires non-empty string 'title'")
+        norm_cards.append(copy.deepcopy(card))
+
+    salts = spec.get("salts")
+    norm_salts: list[str] | None = None
+    if salts is not None:
+        if not isinstance(salts, list) or len(salts) != len(norm_cards):
+            raise ValueError("Sealed deck 'salts' must be a list matching 'cards' length")
+        norm_salts = []
+        for idx, salt in enumerate(salts):
+            if not isinstance(salt, str) or not salt.strip():
+                raise ValueError(f"Sealed deck salt at index {idx} must be a non-empty string")
+            norm_salts.append(salt)
+
+    deck_secret = spec.get("deck_secret")
+    if deck_secret is not None:
+        if not isinstance(deck_secret, str) or not deck_secret.strip():
+            raise ValueError("Sealed deck 'deck_secret' must be a non-empty string")
+
+    return {
+        "deck_id": str(spec.get("deck_id", "custom_deck")),
+        "deck_secret": deck_secret,
+        "cards": norm_cards,
+        "salts": norm_salts,
+    }
+
+
+def load_sealed_deck_file(path: Path | str) -> dict[str, Any]:
+    """Read and validate a custom sealed-deck JSON file from disk."""
+    raw = Path(path).read_text(encoding="utf-8")
+    return validate_sealed_deck_spec(json.loads(raw))
 
 
 @dataclass
