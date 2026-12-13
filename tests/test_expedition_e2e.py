@@ -79,6 +79,19 @@ class TestExpeditionE2E(unittest.TestCase):
             loot_res = s1.dispatch("c_loot", "take_treasure", {})
             self.assertTrue(loot_res["ok"] and loot_res["taken"])
 
+        # If taking heavy treasure triggered a wandering monster turn, clear combat before backtracking
+        lw_idx = 0
+        while s1.player_view()["active_encounter"] is not None:
+            lw_idx += 1
+            rnd = s1.dispatch(
+                f"c_lw_{lw_idx}",
+                "combat_round",
+                {"intents": [{"actor_id": "pc_1", "action": "melee"}, {"actor_id": "ret_1", "action": "melee"}]},
+            )
+            self.assertTrue(rnd["ok"])
+            if lw_idx >= 10:
+                break
+
         # Walk back to N000 using the generated reciprocal exit
         back_exits = [e for e in s1.player_view()["current_room"]["visible_exits"] if e["target_id"] == "N000"]
         self.assertTrue(back_exits, f"Expected reciprocal exit back to N000 from {cur_node}")

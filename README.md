@@ -1,6 +1,6 @@
 # osr-referee-1974
 
-> **Status:** Active Tranche 2.2 engine build (`v0.2.0`). Bidirectional dungeon graph, unified `combat_round` state machine (symmetric Weapon Class tempo + parry/breakage/counter-strike, Fighting-Man Level-1 sweeps, monster specials, dungeon pursuit), L1–3 Vancian spells, atomic JSONL ledger replay, and CLI are implemented ahead of live solo AI playtesting.
+> **Status:** Tranche 5 (`v0.4.0`), playtest-hardened across three independent multi-lab solo dungeon campaigns (`observed`/`referee_mechanics`/`delta` channels, itemized `sheet`, sub-turn walking clock, honest 10-round combat clock, labeled ASCII/SVG fog-of-war `map`, prospective `adjudicate`, `world_state.json` continuation, and strict `--dry-run` validation) ahead of procedural dungeon and Oracle playtesting.
 
 An **AI-Referee-native 1974 0e OSR dungeon engine**, structured rules core, hash-committed sealed-envelope deck, and deterministic procedural oracle suite written in **zero-dependency Python 3.11+**.
 
@@ -27,15 +27,18 @@ python3 scripts/check_hygiene.py
 ### CLI Session Workflow
 
 ```bash
-python3 -m osr_referee init --seed delve-01 --ledger /tmp/delve.jsonl
-python3 -m osr_referee dispatch --ledger /tmp/delve.jsonl --command-id c1 --action buy_gear --params '{"item_id":"torches_6","qty":1}'
-python3 -m osr_referee dispatch --ledger /tmp/delve.jsonl --command-id c2 --action enter_dungeon
-python3 -m osr_referee view --ledger /tmp/delve.jsonl
-python3 -m osr_referee audit --ledger /tmp/delve.jsonl
+python3 -m osr_referee init --seed delve-01 --campaign /tmp/delve_camp
+python3 -m osr_referee dispatch --campaign /tmp/delve_camp --command-id c1 --action buy_gear --params '{"item_id":"torches_6","qty":1}'
+python3 -m osr_referee dispatch --campaign /tmp/delve_camp --command-id c2 --action enter_dungeon --concise --view
+python3 -m osr_referee sheet --campaign /tmp/delve_camp
+python3 -m osr_referee map --campaign /tmp/delve_camp --format ascii
+python3 -m osr_referee summary --campaign /tmp/delve_camp --scope player --markdown
+python3 -m osr_referee audit --campaign /tmp/delve_camp
 ```
 
 ## Documentation & Links
 
+- [Project Roadmap](ROADMAP.md)
 - [Referee Operating Procedure](protocol/REFEREE-PROTOCOL.md)
 - [Structured Rule Registry](osr_referee/rules/ruleset.toml)
 - [Attribution & Licensing Notice](ATTRIBUTION.md)

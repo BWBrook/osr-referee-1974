@@ -224,9 +224,43 @@ class Actor:
         oil_cn = self.oil_flasks * 30
         ammo_cn = self.ammo
         rations_cn = self.rations_days * 10
+        lantern_cn = int(ruleset.exploration["gear_catalog"]["lantern"]["weight_cn"]) if self.has_lantern else 0
+        spare_items_cn = 0
+        melee_tbl = ruleset.combat["melee_weapons"]
+        missile_tbl = ruleset.combat["missile_weapons"]
+        gear_tbl = ruleset.exploration["gear_catalog"]
+        item_weights = ruleset.exploration["item_weights_cn"]
+        for it in [*self.items, *self.magic_items]:
+            if it in melee_tbl:
+                spare_items_cn += int(melee_tbl[it]["weight_cn"])
+            elif it in missile_tbl:
+                spare_items_cn += int(missile_tbl[it]["weight_cn"])
+            elif it in gear_tbl and it != "lantern":
+                spare_items_cn += int(gear_tbl[it]["weight_cn"])
+            elif it == "potion" or it.startswith("potion"):
+                spare_items_cn += int(item_weights["potion"])
+            elif it == "scroll" or it.startswith("scroll"):
+                spare_items_cn += int(item_weights["scroll"])
+            elif it == "wand" or it.startswith("wand"):
+                spare_items_cn += int(item_weights["wand"])
+            elif it == "staff" or it.startswith("staff"):
+                spare_items_cn += int(item_weights["staff"])
         containers_cn = sum(c.total_cn() for c in self.containers)
         loose_cn = self.loose_gp + self.loose_ep + self.loose_sp + self.loose_cp + self.loose_gems_count
-        total_cn = armor_cn + melee_cn + missile_cn + self.misc_gear_cn + torches_cn + oil_cn + ammo_cn + rations_cn + containers_cn + loose_cn
+        total_cn = (
+            armor_cn
+            + melee_cn
+            + missile_cn
+            + self.misc_gear_cn
+            + torches_cn
+            + oil_cn
+            + ammo_cn
+            + rations_cn
+            + lantern_cn
+            + spare_items_cn
+            + containers_cn
+            + loose_cn
+        )
         band = ruleset.encumbrance_band(total_cn)
         return {
             "armor_cn": armor_cn,
@@ -237,6 +271,8 @@ class Actor:
             "oil_cn": oil_cn,
             "ammo_cn": ammo_cn,
             "rations_cn": rations_cn,
+            "lantern_cn": lantern_cn,
+            "spare_items_cn": spare_items_cn,
             "containers_cn": containers_cn,
             "loose_cn": loose_cn,
             "total_cn": total_cn,
@@ -919,9 +955,12 @@ class Party:
         recovered_magic = list(corpse.magic_items)
         corpse.items.clear()
         corpse.magic_items.clear()
-        if not corpse.weapon_broken and corpse.weapon_id:
+        if not corpse.weapon_broken and not corpse.weapon_corroded and corpse.weapon_id:
             recovered_keys.append(corpse.weapon_id)
-            corpse.weapon_broken = True
+            corpse.weapon_id = None
+            corpse.weapon_broken = False
+            corpse.weapon_silver = False
+            corpse.weapon_magic_bonus = 0
         oil = corpse.oil_flasks
         torches = corpse.torches
         corpse.oil_flasks = 0

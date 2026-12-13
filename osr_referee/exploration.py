@@ -25,6 +25,24 @@ class TurnState:
     light_carrier_id: str | None = None
     wandering_checks_total: int = 0
     combat_rounds_accumulated: int = 0
+    turn_feet_used: int = 0
+    light_dropped_node_id: str | None = None
+
+    def sync_light_carrier_death(self, party: Party, current_node_id: str | None) -> bool:
+        """Preserve a lit lantern on the floor if its carrier dies; extinguish dead torches."""
+        if not self.light_carrier_id or self.permanent_light or self.magic_light_turns > 0:
+            return False
+        carrier = party.actors.get(self.light_carrier_id)
+        if carrier is None or carrier.is_alive:
+            return False
+        if self.light_source == "lantern" and self.light_turns_remaining > 0 and current_node_id:
+            self.light_dropped_node_id = current_node_id
+            self.light_carrier_id = None
+        else:
+            self.light_turns_remaining = 0
+            self.light_carrier_id = None
+            self.light_dropped_node_id = None
+        return True
 
     def is_fatigued(self, ruleset: Ruleset) -> bool:
         return self.rest_debt > int(ruleset.exploration["rest_rules"]["max_debt_before_fatigue"])
@@ -45,12 +63,14 @@ class TurnState:
                     self.light_source = "torch"
                     self.light_turns_remaining = int(ruleset.exploration["light_sources"]["torch"]["turns"])
                     self.light_carrier_id = actor.actor_id
+                    self.light_dropped_node_id = None
                     return True
                 if src == "lantern" and actor.has_lantern and actor.oil_flasks > 0:
                     actor.oil_flasks -= 1
                     self.light_source = "lantern"
                     self.light_turns_remaining = int(ruleset.exploration["light_sources"]["lantern"]["turns"])
                     self.light_carrier_id = actor.actor_id
+                    self.light_dropped_node_id = None
                     return True
         self.light_carrier_id = None
         return False
@@ -65,12 +85,14 @@ class TurnState:
         self.magic_light_turns = 0
         self.permanent_light = False
         self.light_carrier_id = None
+        self.light_dropped_node_id = None
         return {"extinguished": True, "previous_source": prev, "in_darkness": True}
 
     def reset_surface_clocks(self) -> None:
         self.extinguish_light()
         self.rest_debt = 0
         self.combat_rounds_accumulated = 0
+        self.turn_feet_used = 0
 
     def effective_feet_per_turn(self, party: Party, ruleset: Ruleset) -> int:
         if not party.living_members():
@@ -91,6 +113,68 @@ class TurnState:
             raise ValueError("Party is overloaded above 3,000 cn and cannot move until weight is dropped")
         return max(1, math.ceil(max(10, distance_ft) / base_speed))
 
+    def preview_move(self, distance_ft: int, party: Party, ruleset: Ruleset) -> dict[str, int]:
+        if not party.living_members():
+            raise ValueError("All party members are dead; use apply_heir to continue")
+        base_speed = self.effective_feet_per_turn(party, ruleset)
+        if base_speed <= 0:
+            raise ValueError("Party is overloaded above 3,000 cn and cannot move until weight is dropped")
+        dist = max(10, int(distance_ft))
+        projected = self.turn_feet_used + dist
+        return {
+            "distance_ft": dist,
+            "effective_feet_per_turn": base_speed,
+            "turn_feet_before": self.turn_feet_used,
+            "turn_feet_after": projected % base_speed,
+            "turns_ticked": projected // base_speed,
+        }
+
+    def advance_move(
+        self,
+        distance_ft: int,
+        party: Party,
+        rng: DiceStream,
+        ruleset: Ruleset,
+        wandering_enabled: bool = True,
+    ) -> dict[str, Any]:
+        """Accumulate sub-turn walking distance and tick full 10-minute exploration turns as crossed."""
+        pm = self.preview_move(distance_ft, party, ruleset)
+        self.turn_feet_used = pm["turn_feet_after"]
+        if pm["turns_ticked"] > 0:
+            res = self.advance_turns(
+                party,
+                rng,
+                ruleset,
+                count=pm["turns_ticked"],
+                action="explore",
+                wandering_enabled=wandering_enabled,
+                reset_movement_feet=False,
+            )
+            res["turn_feet_used"] = self.turn_feet_used
+            res["effective_feet_per_turn"] = pm["effective_feet_per_turn"]
+            res["distance_ft"] = pm["distance_ft"]
+            return res
+        return {
+            "turn_num": self.turn_num,
+            "campaign_turns_total": self.campaign_turns_total,
+            "minutes_elapsed": self.minutes_elapsed,
+            "turns_elapsed": 0,
+            "turn_feet_used": self.turn_feet_used,
+            "effective_feet_per_turn": pm["effective_feet_per_turn"],
+            "distance_ft": pm["distance_ft"],
+            "rest_debt": self.rest_debt,
+            "fatigued": self.is_fatigued(ruleset),
+            "light_source": "magic" if (self.permanent_light or self.magic_light_turns > 0) else self.light_source,
+            "light_turns_remaining": self.light_turns_remaining,
+            "light_carrier_id": self.light_carrier_id,
+            "magic_light_turns": self.magic_light_turns,
+            "in_darkness": self.is_in_darkness(),
+            "relight_failed": False,
+            "light_event": None,
+            "wandering_rolls": [],
+            "wandering_triggered": False,
+        }
+
     def advance_turns(
         self,
         party: Party,
@@ -103,7 +187,10 @@ class TurnState:
         auto_relight: bool = True,
         wandering_enabled: bool = True,
         add_minutes: bool = True,
+        reset_movement_feet: bool = True,
     ) -> dict[str, Any]:
+        if reset_movement_feet:
+            self.turn_feet_used = 0
         wandering_target = int(ruleset.exploration["checks"]["wandering_d6_target"])
         rolls: list[int] = []
         triggered = False
@@ -121,6 +208,7 @@ class TurnState:
                 if carrier is not None and not carrier.is_alive:
                     self.light_turns_remaining = 0
                     self.light_carrier_id = None
+                    self.light_dropped_node_id = None
 
             if self.magic_light_turns > 0:
                 self.magic_light_turns -= 1

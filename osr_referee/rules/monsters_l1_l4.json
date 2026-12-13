@@ -206,7 +206,7 @@
       "size_tier": "M",
       "sweep_eligible": true,
       "undead": true,
-      "armor_type": "leather",
+      "armor_type": "no_armor",
       "weapon_loadout": [
         [
           "sword",
@@ -226,9 +226,9 @@
         "mindless_no_morale"
       ],
       "origin": "core_tier_1_4",
-      "worn_armor": true,
+      "worn_armor": false,
       "mindless": true,
-      "observable_clue": "Dry yellow bones bound in brittle harness, advancing without breath or fear.",
+      "observable_clue": "Dry yellow bones advancing with ancient weapons, without breath or fear.",
       "save_as": {
         "class": "fighting_man",
         "level": 1

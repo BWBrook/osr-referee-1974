@@ -160,6 +160,7 @@ class DungeonNode:
     sealed_card: dict[str, Any] | None = None
     visited: bool = False
     label: str = ""
+    public_label: str = ""
     description_brief: str = ""
     read_aloud: str = ""
     referee_notes: str = ""
@@ -188,6 +189,7 @@ def _normalize_treasure(tr: dict[str, Any] | None) -> dict[str, Any] | None:
         "magic_items": list(tr.get("magic_items", [])),
         "key_items": list(tr.get("key_items", [])),
         "claimed": bool(tr.get("claimed", False)),
+        "sealed_container": bool(tr.get("sealed_container", False)),
     }
 
 
@@ -268,6 +270,12 @@ class DungeonGraph:
                         "distance_ft": int(ex["distance_ft"]) if ex.get("distance_ft") is not None else None,
                         "is_door": bool(ex.get("is_door", False)),
                         "door_state": str(ex.get("door_state", "open")),
+                        "door_state_known": bool(
+                            ex.get(
+                                "door_state_known",
+                                str(ex.get("door_state", "open")) in ("open", "closed") or bool(ex.get("traversed", False)),
+                            )
+                        ),
                         "is_secret": bool(ex.get("is_secret", False)),
                         "secret_found": bool(ex.get("secret_found", not ex.get("is_secret", False))),
                         "is_stairs": bool(ex.get("is_stairs", False)),
@@ -293,6 +301,7 @@ class DungeonGraph:
             if trap is not None:
                 trap.setdefault("triggered", False)
                 trap.setdefault("disarmed", False)
+                trap.setdefault("discovered", False)
                 trap.setdefault("trigger_on", "enter_room")
             special_event = copy.deepcopy(raw.get("special_event"))
             if special_event is not None:
@@ -316,6 +325,7 @@ class DungeonGraph:
                 cave_or_pool=copy.deepcopy(raw.get("cave_or_pool")),
                 visited=(str(nid) == graph.current_node_id),
                 label=str(raw.get("label", nid)),
+                public_label=str(raw.get("public_label", "")),
                 description_brief=str(raw.get("description_brief", "")),
                 read_aloud=str(raw.get("read_aloud", "")),
                 referee_notes=str(raw.get("referee_notes", "")),
@@ -551,6 +561,7 @@ class DungeonGraph:
                     )
                 tr["triggered"] = False
                 tr["disarmed"] = tr["kind"] in ("secret_door", "sealed_envelope")
+                tr["discovered"] = False
                 trap = tr
             if contents in ("monster_and_treasure", "unguarded_treasure"):
                 treasure = self._roll_treasure(depth, gen_rng, ruleset)
@@ -600,6 +611,7 @@ class DungeonGraph:
                 tr["hazard"] = gas["hazard"]
             tr["triggered"] = False
             tr["disarmed"] = tr["kind"] in ("secret_door", "sealed_envelope")
+            tr["discovered"] = False
             trap = tr
             exits.append(
                 {
@@ -755,30 +767,4 @@ class DungeonGraph:
         return created
 
 
-def render_ascii_map(graph: DungeonGraph, depth: int | None = None, include_unvisited: bool = False) -> str:
-    target_depth = graph.current_node().depth if depth is None else int(depth)
-    shown = [n for n in graph.nodes.values() if n.depth == target_depth and (n.visited or include_unvisited)]
-    if not shown:
-        return "(empty)"
-    xs = [n.x for n in shown]
-    ys = [n.y for n in shown]
-    min_x, max_x = min(xs), max(xs)
-    min_y, max_y = min(ys), max(ys)
-    by_xy = {(n.x, n.y): n for n in shown}
-    rows: list[str] = []
-    for y in range(max_y, min_y - 1, -1):
-        cells = []
-        for x in range(min_x, max_x + 1):
-            node = by_xy.get((x, y))
-            if node is None:
-                cells.append(" . ")
-            elif node.node_id == graph.current_node_id:
-                cells.append("[*]")
-            elif node.kind in ("chamber", "cave"):
-                cells.append("[C]")
-            elif node.kind == "stairs":
-                cells.append("[S]")
-            else:
-                cells.append(" + ")
-        rows.append("".join(cells))
-    return "\n".join(rows)
+from .mapping import render_ascii_map, render_svg_map  # noqa: E402,F401

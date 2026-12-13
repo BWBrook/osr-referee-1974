@@ -76,6 +76,93 @@ def resolve_campaign_paths(
     }
 
 
+def _summarize_public_combat_round(rnd: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "round_completed": rnd.get("round_completed"),
+        "engaged": rnd.get("engaged"),
+        "distance_ft": rnd.get("distance_ft"),
+        "encounter_active": rnd.get("encounter_active"),
+        "living_monsters": rnd.get("living_monsters"),
+        "satiated": rnd.get("satiated"),
+    }
+    if rnd.get("surprise_round"):
+        out["surprise_round"] = rnd["surprise_round"]
+
+    def _pub_atk(atk: dict[str, Any]) -> dict[str, Any]:
+        item = {
+            "target_id": atk.get("target_id"),
+            "hit": atk.get("hit"),
+            "damage": atk.get("damage", 0),
+            "target_alive": atk.get("target_alive"),
+        }
+        for opt in ("blocked", "skipped", "immune_blocked", "out_of_ammo", "out_of_range", "reloading"):
+            if atk.get(opt):
+                item[opt] = atk[opt]
+        if atk.get("defender_weapon_broken"):
+            item["defender_weapon_broken"] = True
+        return item
+
+    if "party_actions" in rnd:
+        pub_pc = []
+        for pa in rnd["party_actions"]:
+            p_item: dict[str, Any] = {"actor_id": pa.get("actor_id"), "action": pa.get("action")}
+            if "attacks" in pa:
+                p_item["attacks"] = [_pub_atk(a) for a in pa["attacks"]]
+            for opt in (
+                "to_actor_id", "item_id", "weapon_id", "source", "picked_up", "equipped",
+                "failed", "withdrew_to", "screened", "healed", "spell_id", "effect",
+                "interrupted", "turned_count", "destroyed_count", "eligible",
+            ):
+                if opt in pa and pa[opt] is not None:
+                    p_item[opt] = pa[opt]
+            if pa.get("parting_attack") is not None:
+                p_item["parting_attack"] = _pub_atk(pa["parting_attack"])
+            pub_pc.append(p_item)
+        out["party_actions"] = pub_pc
+
+    if "monster_actions" in rnd:
+        pub_mon = []
+        for ma in rnd["monster_actions"]:
+            m_item = {
+                "monster_id": ma.get("monster_id"),
+                "target_id": ma.get("target_id"),
+                "hit": ma.get("hit"),
+                "damage": ma.get("damage", 0),
+                "target_alive": ma.get("target_alive"),
+            }
+            if ma.get("special_effects"):
+                m_item["special_effects"] = [
+                    {k: v for k, v in sp.items() if k not in ("roll", "target")}
+                    for sp in ma["special_effects"]
+                ]
+            if ma.get("defender_weapon_broken"):
+                m_item["defender_weapon_broken"] = True
+            if ma.get("counter_attack"):
+                m_item["counter_attack"] = _pub_atk(ma["counter_attack"])
+            pub_mon.append(m_item)
+        out["monster_actions"] = pub_mon
+
+    if rnd.get("parting_attacks"):
+        out["parting_attacks"] = [
+            {
+                "monster_id": ma.get("monster_id"),
+                "target_id": ma.get("target_id"),
+                "hit": ma.get("hit"),
+                "damage": ma.get("damage", 0),
+                "target_alive": ma.get("target_alive"),
+            }
+            for ma in rnd["parting_attacks"]
+        ]
+    if isinstance(rnd.get("flee"), dict):
+        fl = rnd["flee"]
+        out["flee"] = {
+            "escaped": fl.get("escaped"),
+            "escaped_to": fl.get("escaped_to"),
+            "distraction_paid": fl.get("distraction_paid"),
+        }
+    return out
+
+
 def format_dispatch_channels(
     action: str,
     result: dict[str, Any],
@@ -93,20 +180,55 @@ def format_dispatch_channels(
         return {"observed": observed, "referee_mechanics": {}, "delta": []}
 
     for key in (
-        "node_id", "label", "read_aloud", "on_enter_clues", "found_clues", "granted_items",
+        "node_id", "label", "read_aloud", "first_visit", "trap_outcome", "treasure_present",
+        "sealed_card_revealed", "cave_or_pool", "on_enter_clues", "found_clues", "granted_items",
         "revealed_exits", "sound_clue", "answered", "correct", "effect", "taken", "returned_gp",
         "note", "postures", "order", "ruling", "success",
+        "exit_id", "unlocked", "key_used", "disarmed", "actor_id", "reason", "triggered",
+        "carrier_id", "gp", "ep", "sp", "cp", "gems_count", "gems_value_gp", "magic_items",
+        "key_items", "total_value_gp", "recovered", "prepared_spells", "banked_gp", "xp_awarded",
+        "retainer_payments", "retainer_wage_payouts", "surface_bank_gp", "xp_shares",
+        "from_actor_id", "to_actor_id", "item_id", "oil_flasks", "torches",
+        "dropped", "dropped_cn", "bought", "qty", "cost_gp", "bank_gp", "weapon_id", "items",
+        "used", "healed", "hp", "max_hp", "lit", "light_source", "light_turns_remaining",
+        "light_carrier_id", "extinguished", "previous_source", "in_darkness",
+        "accepted", "days", "leveled_up", "new_leader_id", "heir_id", "xp_target_class",
+        "alternate_treasure_activated",
     ):
         if key in result and result[key] not in (None, [], ""):
             observed[key] = copy.deepcopy(result[key])
+    if isinstance(result.get("force_door"), dict):
+        fd = result["force_door"]
+        observed["force_door"] = {
+            "opened": fd.get("opened"),
+            "unbashable": fd.get("unbashable", False),
+        }
+    if action == "move_to" and isinstance(result.get("turn"), dict):
+        tr = result["turn"]
+        observed["movement"] = {
+            "turns_elapsed": tr.get("turns_elapsed"),
+            "distance_ft": tr.get("distance_ft"),
+            "turn_feet_used": tr.get("turn_feet_used"),
+            "effective_feet_per_turn": tr.get("effective_feet_per_turn"),
+        }
+    if action == "combat_round":
+        observed["combat"] = _summarize_public_combat_round(result)
+    elif action == "combat_until" and isinstance(result.get("rounds"), list):
+        observed["combat_until"] = {
+            "rounds_run": result.get("rounds_run"),
+            "stop_reason": result.get("stop_reason"),
+            "encounter_active": result.get("encounter_active"),
+            "rounds": [_summarize_public_combat_round(r) for r in result["rounds"]],
+        }
     if "revealed_cards" in after_view and len(after_view["revealed_cards"]) > len(before_view.get("revealed_cards", [])):
         observed["revealed_card"] = copy.deepcopy(after_view["revealed_cards"][-1])
 
-    enc = result.get("encounter") or result.get("reinforcements")
+    enc = result.get("encounter") or result.get("reinforcements") or result.get("wandering_encounter")
     if isinstance(enc, dict):
         observed["encounter"] = {
             "clues": enc.get("clues"),
-            "weapons": enc.get("weapons"),
+            "visible_weapons": enc.get("visible_weapons"),
+            "visible_armor": enc.get("visible_armor"),
             "distance_ft": enc.get("distance_ft"),
             "surprise_party": enc.get("surprise_party"),
             "surprise_monsters": enc.get("surprise_monsters"),
@@ -120,7 +242,7 @@ def format_dispatch_channels(
         }
 
     for key in (
-        "search_roll", "listen", "turn", "clock", "initiative", "surprise_round",
+        "force_door", "search_roll", "listen", "turn", "clock", "initiative", "surprise_round",
         "surprise_intents_ignored", "morale_checks", "party_actions", "monster_actions",
         "parting_attacks", "flee", "resolution", "applied_effects", "parley", "roll", "outcome",
     ):
@@ -213,7 +335,7 @@ def build_session_summary(session: RefereeSession, scope: str = "referee") -> di
         visited_rooms.append(
             {
                 "node_id": node.node_id,
-                "label": node.label,
+                "label": (node.public_label or node.label) if scope == "player" else node.label,
                 "depth": node.depth,
                 "kind": node.kind,
                 "shape": node.shape,
@@ -329,7 +451,7 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
             status = "withdrawn"
         posture = m.get("posture", "front")
         wep_txt = m.get("weapon_display") or m.get("weapon_id") or "unarmed"
-        spells_txt = f" | spells: {','.join(m['prepared_spells'])}" if m.get("prepared_spells") else ""
+        spells_txt = f"; spells: {', '.join(m['prepared_spells'])}" if (m["is_alive"] and m.get("prepared_spells")) else ""
         lines.append(
             f"| `{m['actor_id']}` | {m['name']} | {m['char_class']} | {m['level']} | {m['hp']}/{m['max_hp']} | {m['ac']} | {status} ({posture}) | {wep_txt} / {m['armor_type']}{spells_txt} | {m['xp']} | {_format_coins(m['coins'])} |"
         )

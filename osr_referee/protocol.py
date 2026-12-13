@@ -8,9 +8,10 @@ from typing import Any
 from . import combat as combat_mod
 from . import spells as spells_mod
 from .dice import RngBank, roll_dice
-from .dungeon import DungeonGraph, DungeonNode, SealedDeck, render_ascii_map
+from .dungeon import DungeonGraph, DungeonNode, SealedDeck
 from .exploration import TurnState
 from .ledger import Ledger
+from .mapping import render_ascii_map
 from .module import (
     canonical_module_hash,
     canonical_world_state_hash,
@@ -180,6 +181,7 @@ class RefereeSession:
                         "kit_cost_gp": kit_cost_gp,
                         "leader_id": self.party.leader_id,
                         "actor_rolls": actor_rolls,
+                        "initial_notes_count": len(self.notes),
                     },
                 },
             )
@@ -444,11 +446,16 @@ class RefereeSession:
         )
         return self.encounter.observable_summary(self.party, self.ruleset)
 
-    def _resolve_node_trap_on_entry(self, node: DungeonNode) -> dict[str, Any] | None:
+    def _resolve_node_trap_on_entry(
+        self,
+        node: DungeonNode,
+        target_actor_id: str | None = None,
+    ) -> dict[str, Any] | None:
         tr = node.trap
         if not tr or tr.get("triggered") or tr.get("disarmed"):
             return None
         tr["triggered"] = True
+        tr["discovered"] = True
         hazard_id = tr.get("hazard")
         if tr["kind"] == "descending_lift_room":
             max_d = int(self.ruleset.dungeon_gen["max_supported_depth"])
@@ -460,10 +467,17 @@ class RefereeSession:
         if not hazard_id and not tr.get("save_category"):
             return {"kind": tr["kind"], "gas_effect": tr.get("gas_effect"), "saved": True, "damage": 0}
 
-        victims = self.party.living_members()
-        if not victims:
-            return None
-        victim = self.rng.stream("combat").choice(victims)
+        if target_actor_id is not None:
+            if target_actor_id not in self.party.actors:
+                raise ValueError(f"Unknown target actor_id: {target_actor_id!r}")
+            victim = self.party.actors[target_actor_id]
+            if not victim.is_alive:
+                raise ValueError(f"Dead actor {target_actor_id!r} cannot trigger trap")
+        else:
+            victims = self.party.living_members()
+            if not victims:
+                return None
+            victim = self.rng.stream("combat").choice(victims)
         category = str(tr.get("save_category") or self.ruleset.hazard_save(str(hazard_id)))
         if category == "evasion_or_death":
             roll = self.rng.stream("combat").randint(1, 6)
@@ -471,6 +485,7 @@ class RefereeSession:
             dmg = roll_dice(str(tr.get("damage") or "1d6"), self.rng.stream("combat"))[0] if fallen else 0
             if dmg > 0:
                 victim.apply_damage(dmg)
+            self.turns.sync_light_carrier_death(self.party, node.node_id)
             return {
                 "kind": tr["kind"],
                 "victim_id": victim.actor_id,
@@ -500,6 +515,7 @@ class RefereeSession:
             elif tr.get("damage") and str(tr["damage"]) != "0":
                 dmg = roll_dice(str(tr["damage"]), self.rng.stream("combat"))[0]
                 victim.apply_damage(dmg)
+        self.turns.sync_light_carrier_death(self.party, node.node_id)
         return {
             "kind": tr["kind"],
             "hazard": hazard_id,
@@ -520,6 +536,248 @@ class RefereeSession:
     def _require_no_active_encounter(self) -> None:
         if self.encounter is not None and self.encounter.active:
             raise PermissionError("Action unavailable while an active encounter is engaged; resolve or flee combat first")
+
+    def _mark_trap_discovered_on_examine(self, cur: DungeonNode, fid: str, desc: str) -> None:
+        if cur.trap and not cur.trap.get("discovered") and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
+            low_fid = fid.lower()
+            low_desc = desc.lower()
+            if (
+                fid in cur.trap.get("reveal_on_examine", [])
+                or any(tok in low_fid for tok in ("chest", "trap", "wire", "lock", "box"))
+                or any(tok in low_desc for tok in ("wire", "trap", "needle", "blade", "spring"))
+            ):
+                cur.trap["discovered"] = True
+
+    def _validate_party_turn_args(self, args: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+        self._require_dungeon()
+        self._require_no_active_encounter()
+        decls = args.get("declarations")
+        if not isinstance(decls, list) or not decls:
+            raise ValueError("party_turn requires a non-empty 'declarations' list")
+        cur = self.dungeon.current_node()
+        seen_actors: set[str] = set()
+        search_count = 0
+        needs_turn = False
+        allowed_tasks = {"examine", "listen", "search_room", "search_secret", "guard", "wait"}
+        for d in decls:
+            if not isinstance(d, dict) or "actor_id" not in d or "task" not in d:
+                raise ValueError("Each party_turn declaration requires 'actor_id' and 'task'")
+            aid = str(d["actor_id"])
+            if aid in seen_actors:
+                raise ValueError(f"Duplicate actor_id {aid!r} in party_turn")
+            seen_actors.add(aid)
+            actor = self.party.actors[aid]
+            if not actor.is_alive:
+                raise ValueError(f"Dead actor {aid!r} cannot act in party_turn")
+            task = str(d["task"]).strip().lower()
+            if task not in allowed_tasks:
+                raise ValueError(f"Unknown party_turn task {task!r}")
+            if task == "examine" and "feature_id" not in d:
+                raise ValueError(f"examine task for {aid!r} requires 'feature_id'")
+            if task in ("search_room", "search_secret"):
+                search_count += 1
+                if search_count > 1:
+                    raise ValueError("Only one actor may perform search_room / search_secret per party_turn")
+                needs_turn = True
+            elif task == "listen":
+                if d.get("exit_id") is not None or d.get("exit_index") is not None:
+                    self.dungeon.find_exit(cur, exit_id=d.get("exit_id"), exit_index=d.get("exit_index"))
+                needs_turn = True
+        return decls, needs_turn
+
+    def _validate_adjudicate_args(self, args: dict[str, Any]) -> tuple[str, str, str, dict[str, Any], str]:
+        raw_ruling = args.get("ruling")
+        raw_reason = args.get("reason")
+        raw_auth = args.get("authority", "referee_judgment")
+        if not isinstance(raw_ruling, str) or not raw_ruling.strip():
+            raise ValueError("adjudicate requires a non-empty 'ruling' string")
+        if not isinstance(raw_reason, str) or not raw_reason.strip():
+            raise ValueError("adjudicate requires a non-empty 'reason' string")
+        if not isinstance(raw_auth, str) or not raw_auth.strip():
+            raise ValueError("adjudicate requires a non-empty 'authority' string")
+
+        res_spec = args.get("resolution") or {"kind": "automatic"}
+        if not isinstance(res_spec, dict):
+            raise ValueError("adjudicate 'resolution' must be an object")
+        r_kind = str(res_spec.get("kind", "automatic")).strip().lower()
+        if r_kind == "automatic":
+            pass
+        elif r_kind == "d6":
+            tmax = int(res_spec.get("target_max", 3))
+            if tmax < 1 or tmax > 6:
+                raise ValueError("d6 resolution target_max must be 1..6")
+        elif r_kind == "ability_check":
+            aid = str(res_spec.get("actor_id", self.party.leader_id))
+            actor = self.party.actors[aid]
+            ab = str(res_spec["ability"]).strip().lower()
+            if ab not in actor.abilities:
+                raise ValueError(f"Unknown ability {ab!r}")
+        elif r_kind == "save":
+            aid = str(res_spec.get("actor_id", self.party.leader_id))
+            actor = self.party.actors[aid]
+            cat = str(res_spec["category"])
+            self.ruleset.save_target(actor.char_class, actor.level, cat, actor.active_elf_class(), elf_levels=actor.class_levels)
+        elif r_kind == "oracle":
+            for req in ("question", "likelihood", "beneficiary", "fact_key"):
+                if not str(res_spec.get(req, "")).strip():
+                    raise ValueError(f"oracle resolution requires {req!r}")
+        else:
+            raise ValueError(f"Unsupported adjudicate resolution kind: {r_kind!r}")
+
+        allowed_eff = {
+            "disengage_encounter",
+            "satiated",
+            "set_distance",
+            "set_posture",
+            "consume_item",
+            "advance_turns",
+            "record_note",
+            "set_monster_prone",
+            "set_next_attack_mod",
+            "advance_combat_round",
+        }
+        for eff_key in ("on_success", "on_failure"):
+            eff = args.get(eff_key, {})
+            if eff is None:
+                eff = {}
+            if not isinstance(eff, dict):
+                raise ValueError(f"adjudicate '{eff_key}' must be an object")
+            bad_eff = sorted(set(eff.keys()) - allowed_eff)
+            if bad_eff:
+                raise ValueError(f"Unsupported adjudicate effect key(s): {bad_eff}")
+            if "consume_item" in eff and not isinstance(eff["consume_item"], dict):
+                raise ValueError(f"adjudicate '{eff_key}.consume_item' must be an object")
+            if "set_posture" in eff:
+                pspec = eff["set_posture"]
+                if not isinstance(pspec, dict) or "actor_id" not in pspec or "posture" not in pspec:
+                    raise ValueError(f"adjudicate '{eff_key}.set_posture' requires 'actor_id' and 'posture'")
+            if "set_distance" in eff:
+                int(eff["set_distance"])
+            if "advance_turns" in eff:
+                int(eff["advance_turns"])
+            if "set_monster_prone" in eff:
+                mpr = eff["set_monster_prone"]
+                if not isinstance(mpr, dict) or "target_id" not in mpr:
+                    raise ValueError(f"adjudicate '{eff_key}.set_monster_prone' requires 'target_id'")
+                int(mpr.get("rounds", 1))
+            if "set_next_attack_mod" in eff:
+                nmod = eff["set_next_attack_mod"]
+                if not isinstance(nmod, dict) or "mod" not in nmod or ("actor_id" not in nmod and "target_id" not in nmod):
+                    raise ValueError(f"adjudicate '{eff_key}.set_next_attack_mod' requires 'mod' and 'actor_id' or 'target_id'")
+                int(nmod["mod"])
+        return raw_ruling.strip(), raw_reason.strip(), raw_auth.strip(), res_spec, r_kind
+
+    def _validate_dry_run_preconditions(self, action: str, args: dict[str, Any]) -> None:
+        """Validate RNG/secret-bearing actions strictly without mutating state or rolling dice."""
+        if action in ("search_room", "search_secret", "listen", "listen_door"):
+            self._require_dungeon()
+            self._require_no_active_encounter()
+            aid = str(args.get("actor_id", self.party.leader_id))
+            actor = self.party.actors[aid]
+            if not actor.is_alive:
+                raise ValueError(f"Dead actor {aid!r} cannot act")
+            if action in ("listen", "listen_door") and (args.get("exit_id") is not None or args.get("exit_index") is not None):
+                self.dungeon.find_exit(self.dungeon.current_node(), exit_id=args.get("exit_id"), exit_index=args.get("exit_index"))
+        elif action == "force_door":
+            self._require_dungeon()
+            self._require_no_active_encounter()
+            self.dungeon.find_exit(self.dungeon.current_node(), exit_id=args.get("exit_id"), exit_index=args.get("exit_index"))
+        elif action == "disarm_trap":
+            self._require_dungeon()
+            self._require_no_active_encounter()
+            living = self.party.living_members()
+            if not living:
+                raise ValueError("Dead party cannot disarm traps")
+            aid = str(args["actor_id"]) if args.get("actor_id") is not None else (
+                self.party.leader().actor_id if self.party.leader().is_alive else living[0].actor_id
+            )
+            if not self.party.actors[aid].is_alive:
+                raise ValueError(f"Dead actor {aid!r} cannot disarm traps")
+        elif action == "take_treasure":
+            self._require_dungeon()
+            self._require_no_active_encounter()
+            cur = self.dungeon.current_node()
+            if cur.treasure_guarded_by_truce:
+                raise PermissionError("Monsters hold this chamber under truce; defeat or drive them off before looting")
+            if args.get("carrier_id") is not None:
+                cid = str(args["carrier_id"])
+                if not self.party.actors[cid].is_alive:
+                    raise ValueError(f"Carrier {cid!r} must be a living party member")
+        elif action == "loot_fallen":
+            self._require_dungeon()
+            self._require_no_active_encounter()
+            from_id = str(args["from_actor_id"])
+            to_id = str(args.get("to_actor_id", self.party.leader_id))
+            if self.party.actors[from_id].is_alive:
+                raise ValueError(f"Actor {from_id!r} is still alive")
+            if not self.party.actors[to_id].is_alive:
+                raise ValueError(f"Dead actor {to_id!r} cannot loot")
+        elif action == "rest_turn":
+            self._require_dungeon()
+            self._require_no_active_encounter()
+        elif action == "use_item":
+            if self.encounter is not None and self.encounter.active:
+                raise PermissionError("During active combat, use items inside combat_round intents")
+            actor = self.party.actors[str(args.get("actor_id", self.party.leader_id))]
+            if not actor.is_alive:
+                raise ValueError("Dead actor cannot use items")
+            item_id = str(args["item_id"])
+            if item_id != "potion_healing":
+                raise ValueError(f"Unsupported out-of-combat item: {item_id!r}")
+            if item_id not in actor.items and item_id not in actor.magic_items:
+                raise ValueError(f"Actor {actor.actor_id!r} lacks {item_id!r}")
+        elif action == "cast_spell":
+            if self.encounter is not None and self.encounter.active:
+                raise PermissionError("During active combat, cast spells inside combat_round intents")
+            actor = self.party.actors[str(args["actor_id"])]
+            if not actor.is_alive:
+                raise ValueError("Dead actor cannot cast spells")
+            sid = str(args["spell_id"])
+            self.ruleset.spell(sid)
+        elif action == "parley":
+            self._require_dungeon()
+            if self.encounter is None or not self.encounter.active:
+                raise ValueError("No active encounter to parley with")
+            s_mod = int(args.get("situational_mod", 0))
+            if s_mod < -2 or s_mod > 2:
+                raise ValueError("situational_mod must be within [-2, +2]")
+            if s_mod != 0 and not str(args.get("reason", "")).strip():
+                raise ValueError("Non-zero situational_mod requires a logged reason")
+        elif action == "oracle_yes_no":
+            for req in ("question", "likelihood", "reason", "beneficiary", "fact_key"):
+                if not str(args.get(req, "")).strip():
+                    raise ValueError(f"oracle_yes_no requires {req!r}")
+            if str(args["likelihood"]) not in self.ruleset.oracles["yes_no_d20"]:
+                raise ValueError(f"Unknown likelihood: {args['likelihood']!r}")
+            if str(args["fact_key"]).strip() in {r["fact_key"] for r in self.oracle.history}:
+                raise DuplicateFactKeyError(f"fact_key {args['fact_key']!r} already queried")
+        elif action == "oracle_spark":
+            pass
+        elif action == "answer_riddle":
+            self._require_dungeon()
+            self._require_no_active_encounter()
+            if "answer" not in args:
+                raise ValueError("answer_riddle requires 'answer'")
+        elif action == "add_retainer":
+            if self.party.phase != "surface":
+                raise PermissionError("Retainers can only be recruited at the surface")
+            rid = str(args["retainer_id"])
+            if not str(args.get("name", "")).strip():
+                raise ValueError("add_retainer requires 'name'")
+            if rid in self.party.actors or rid in self.party.attempted_hires or rid in self.party.pending_hires:
+                raise ValueError(f"Duplicate or already attempted retainer {rid!r}")
+        elif action == "sweeten_hire":
+            if self.party.phase != "surface":
+                raise PermissionError("Retainers can only be recruited at the surface")
+            rid = str(args["retainer_id"])
+            if rid not in self.party.pending_hires:
+                raise ValueError(f"No open Uncertain hiring negotiation for {rid!r}")
+            int(args["offer_gp"])
+        elif action == "level_up":
+            self.party.actors[str(args["actor_id"])]
+        elif action == "apply_heir":
+            str(args["heir_id"])
+            str(args["name"])
 
     def _execute(self, action: str, args: dict[str, Any]) -> dict[str, Any]:
         if action == "add_retainer":
@@ -650,6 +908,8 @@ class RefereeSession:
                 raise PermissionError(str(ex.get("blocked_reason") or f"Exit {ex['exit_id']} is barred from the far side"))
             if ex.get("target_id") is None and ex.get("blocked_reason"):
                 raise PermissionError(str(ex["blocked_reason"]))
+            if self.turns.light_dropped_node_id is not None and self.turns.light_carrier_id is None:
+                self.turns.extinguish_light()
             if self.turns.is_in_darkness() and ex["target_id"] is None:
                 raise PermissionError("Cannot map into unexplored territory without light")
 
@@ -657,15 +917,14 @@ class RefereeSession:
                 self.rng, self.ruleset, deck=self.deck, exit_id=exit_id, exit_index=exit_idx
             )
             ex["door_state"] = "open"
+            ex["door_state_known"] = True
             self.turns.depth = dest.depth
             move_dist = int(ex.get("distance_ft") or dest.distance_ft)
-            turn_cost = self.turns.move_turn_cost(move_dist, self.party, self.ruleset)
-            turn_res = self.turns.advance_turns(
+            turn_res = self.turns.advance_move(
+                move_dist,
                 self.party,
                 self.rng.stream("dungeon"),
                 self.ruleset,
-                count=turn_cost,
-                action="explore",
                 wandering_enabled=self.wandering_enabled,
             )
             trap_outcome = None
@@ -703,12 +962,12 @@ class RefereeSession:
                         party_has_light=self.turns.has_light(),
                     )
                     spawned = self.encounter.observable_summary(self.party, self.ruleset)
-                else:
+                elif turn_res.get("wandering_triggered"):
                     spawned = self._spawn_wandering_if_triggered(turn_res, dest)
 
             return {
                 "node_id": dest.node_id,
-                "label": dest.label,
+                "label": dest.public_label or dest.label,
                 "read_aloud": dest.read_aloud,
                 "on_enter_clues": list(dest.on_enter_clues),
                 "depth": dest.depth,
@@ -731,11 +990,25 @@ class RefereeSession:
                 raise PermissionError("Monsters hold this chamber under truce; defeat or drive them off before looting")
             if not cur.treasure or cur.treasure.get("claimed"):
                 return {"taken": False, "reason": "no_unclaimed_treasure"}
+            living = self.party.living_members()
+            if not living:
+                raise ValueError("Cannot collect treasure with no living members")
+            req_carrier = args.get("carrier_id")
+            if req_carrier is not None:
+                handler_id = str(req_carrier)
+                if handler_id not in self.party.actors or not self.party.actors[handler_id].is_alive:
+                    raise ValueError(f"Carrier {handler_id!r} must be a living party member")
+            else:
+                leader = self.party.leader()
+                handler_id = leader.actor_id if leader.is_alive else living[0].actor_id
+
             trap_outcome = None
             if cur.trap and cur.trap.get("trigger_on") == "take_treasure" and not cur.trap.get("triggered") and not cur.trap.get("disarmed"):
-                trap_outcome = self._resolve_node_trap_on_entry(cur)
+                trap_outcome = self._resolve_node_trap_on_entry(cur, target_actor_id=handler_id)
                 if not self.party.living_members():
                     return {"taken": False, "trap_outcome": trap_outcome, "reason": "party_eliminated"}
+                if not self.party.actors[handler_id].is_alive:
+                    return {"taken": False, "trap_outcome": trap_outcome, "reason": "carrier_killed_by_trap"}
             gp = int(cur.treasure.get("gp", 0))
             ep = int(cur.treasure.get("ep", 0))
             sp = int(cur.treasure.get("sp", 0))
@@ -833,10 +1106,24 @@ class RefereeSession:
             self._require_dungeon()
             self._require_no_active_encounter()
             cur = self.dungeon.current_node()
+            from_id = str(args["from_actor_id"])
+            to_id = str(args.get("to_actor_id", self.party.leader_id))
             recovered = self.party.loot_fallen(
-                from_actor_id=str(args["from_actor_id"]),
-                to_actor_id=str(args.get("to_actor_id", self.party.leader_id)),
+                from_actor_id=from_id,
+                to_actor_id=to_id,
             )
+            if (
+                recovered.get("took_lantern")
+                and self.turns.light_source == "lantern"
+                and self.turns.light_turns_remaining > 0
+                and (
+                    self.turns.light_carrier_id == from_id
+                    or (self.turns.light_carrier_id is None and self.turns.light_dropped_node_id == cur.node_id)
+                )
+            ):
+                self.turns.light_carrier_id = to_id
+                self.turns.light_dropped_node_id = None
+                recovered["light_carrier_updated_to"] = to_id
             turn_res = self.turns.advance_turns(
                 self.party,
                 self.rng.stream("dungeon"),
@@ -853,21 +1140,57 @@ class RefereeSession:
             fid = str(args["feature_id"])
             if fid not in cur.features:
                 return {"found": False, "feature_id": fid, "available": sorted(cur.features.keys())}
-            return {"found": True, "feature_id": fid, "description": cur.features[fid]}
+            desc = cur.features[fid]
+            self._mark_trap_discovered_on_examine(cur, fid, desc)
+            return {"found": True, "feature_id": fid, "description": desc}
 
         if action == "disarm_trap":
             self._require_dungeon()
             self._require_no_active_encounter()
+            living = self.party.living_members()
+            if not living:
+                raise ValueError("Dead party cannot disarm traps")
+            actor_id = str(args["actor_id"]) if args.get("actor_id") is not None else (
+                self.party.leader().actor_id if self.party.leader().is_alive else living[0].actor_id
+            )
+            if actor_id not in self.party.actors:
+                raise ValueError(f"Unknown actor_id: {actor_id!r}")
+            actor = self.party.actors[actor_id]
+            if not actor.is_alive:
+                raise ValueError(f"Dead actor {actor_id!r} cannot disarm traps")
             cur = self.dungeon.current_node()
             if not cur.trap or cur.trap.get("disarmed") or cur.trap.get("triggered"):
                 return {"disarmed": False, "reason": "no_active_trap"}
+            cur.trap["discovered"] = True
             roll = self.rng.stream("dungeon").randint(1, 6)
             ok = roll <= 3
+            outcome = None
             if ok:
                 cur.trap["disarmed"] = True
-                return {"disarmed": True, "roll": roll}
-            outcome = self._resolve_node_trap_on_entry(cur)
-            return {"disarmed": False, "roll": roll, "triggered": outcome}
+            else:
+                outcome = self._resolve_node_trap_on_entry(cur, target_actor_id=actor.actor_id)
+            turn_res = None
+            wand = None
+            if self.party.living_members():
+                turn_res = self.turns.advance_turns(
+                    self.party,
+                    self.rng.stream("dungeon"),
+                    self.ruleset,
+                    action="disarm",
+                    wandering_enabled=self.wandering_enabled,
+                )
+                wand = self._spawn_wandering_if_triggered(turn_res, cur)
+            res_dis: dict[str, Any] = {
+                "disarmed": ok,
+                "actor_id": actor.actor_id,
+                "roll": roll,
+                "encounter": wand,
+            }
+            if turn_res is not None:
+                res_dis["turn"] = turn_res
+            if outcome is not None:
+                res_dis["triggered"] = outcome
+            return res_dis
 
         if action == "search_room":
             self._require_dungeon()
@@ -894,12 +1217,16 @@ class RefereeSession:
                     found_texts.append(str(cl["text"]))
                     if cl.get("clue_id"):
                         self.discovered_clues.add(str(cl["clue_id"]))
+                    if cl.get("reveals_trap") and cur.trap and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
+                        cur.trap["discovered"] = True
                     item = cl.get("grants_item")
                     if item and item not in actor.items:
                         actor.items.append(str(item))
                         granted_items.append(str(item))
             revealed_exits = []
             if secret_res["found"]:
+                if cur.trap and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
+                    cur.trap["discovered"] = True
                 for ex in cur.exits:
                     if ex["is_secret"] and not ex["secret_found"]:
                         ex["secret_found"] = True
@@ -919,6 +1246,7 @@ class RefereeSession:
             self._require_no_active_encounter()
             cur = self.dungeon.current_node()
             _, ex = self.dungeon.find_exit(cur, exit_id=args.get("exit_id"), exit_index=args.get("exit_index"))
+            ex["door_state_known"] = True
             if ex.get("door_state") != "locked":
                 return {"unlocked": False, "reason": "door_not_locked", "door_state": ex.get("door_state")}
             req_key = ex.get("requires_key")
@@ -1091,6 +1419,7 @@ class RefereeSession:
             self._require_no_active_encounter()
             cur = self.dungeon.current_node()
             _, ex = self.dungeon.find_exit(cur, exit_id=args.get("exit_id"), exit_index=args.get("exit_index"))
+            ex["door_state_known"] = True
             if ex.get("unbashable") or ex.get("door_state") == "barred":
                 res: dict[str, Any] = {"roll": None, "opened": False, "unbashable": True}
             else:
@@ -1251,6 +1580,7 @@ class RefereeSession:
                 if next_wave is not None:
                     res["reinforcements"] = self._spawn_module_wave(cur, next_wave)
                     res["encounter_active"] = True
+            self.turns.sync_light_carrier_death(self.party, self.dungeon.current_node_id)
             return res
 
         if action == "combat_until":
@@ -1378,40 +1708,8 @@ class RefereeSession:
             )
 
         if action == "party_turn":
-            self._require_dungeon()
-            self._require_no_active_encounter()
-            decls = args.get("declarations")
-            if not isinstance(decls, list) or not decls:
-                raise ValueError("party_turn requires a non-empty 'declarations' list")
+            decls, needs_turn = self._validate_party_turn_args(args)
             cur = self.dungeon.current_node()
-            seen_actors: set[str] = set()
-            search_count = 0
-            needs_turn = False
-            allowed_tasks = {"examine", "listen", "search_room", "search_secret", "guard", "wait"}
-            for d in decls:
-                if not isinstance(d, dict) or "actor_id" not in d or "task" not in d:
-                    raise ValueError("Each party_turn declaration requires 'actor_id' and 'task'")
-                aid = str(d["actor_id"])
-                if aid in seen_actors:
-                    raise ValueError(f"Duplicate actor_id {aid!r} in party_turn")
-                seen_actors.add(aid)
-                actor = self.party.actors[aid]
-                if not actor.is_alive:
-                    raise ValueError(f"Dead actor {aid!r} cannot act in party_turn")
-                task = str(d["task"]).strip().lower()
-                if task not in allowed_tasks:
-                    raise ValueError(f"Unknown party_turn task {task!r}")
-                if task == "examine" and "feature_id" not in d:
-                    raise ValueError(f"examine task for {aid!r} requires 'feature_id'")
-                if task in ("search_room", "search_secret"):
-                    search_count += 1
-                    if search_count > 1:
-                        raise ValueError("Only one actor may perform search_room / search_secret per party_turn")
-                    needs_turn = True
-                elif task == "listen":
-                    if d.get("exit_id") is not None or d.get("exit_index") is not None:
-                        self.dungeon.find_exit(cur, exit_id=d.get("exit_id"), exit_index=d.get("exit_index"))
-                    needs_turn = True
 
             turn_res = None
             wand = None
@@ -1438,7 +1736,9 @@ class RefereeSession:
                 elif task == "examine":
                     fid = str(d["feature_id"])
                     if fid in cur.features:
-                        task_results.append({"actor_id": aid, "task": "examine", "feature_id": fid, "found": True, "description": cur.features[fid]})
+                        desc = cur.features[fid]
+                        self._mark_trap_discovered_on_examine(cur, fid, desc)
+                        task_results.append({"actor_id": aid, "task": "examine", "feature_id": fid, "found": True, "description": desc})
                     else:
                         task_results.append({"actor_id": aid, "task": "examine", "feature_id": fid, "found": False, "available": sorted(cur.features.keys())})
                 elif task == "listen":
@@ -1481,12 +1781,16 @@ class RefereeSession:
                             found_texts.append(str(cl["text"]))
                             if cl.get("clue_id"):
                                 self.discovered_clues.add(str(cl["clue_id"]))
+                            if cl.get("reveals_trap") and cur.trap and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
+                                cur.trap["discovered"] = True
                             item = cl.get("grants_item")
                             if item and item not in actor.items:
                                 actor.items.append(str(item))
                                 granted_items.append(str(item))
                     revealed_exits: list[str] = []
                     if secret_res["found"]:
+                        if cur.trap and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
+                            cur.trap["discovered"] = True
                         for ex in cur.exits:
                             if ex["is_secret"] and not ex["secret_found"]:
                                 ex["secret_found"] = True
@@ -1507,28 +1811,13 @@ class RefereeSession:
             return {"tasks": task_results, "turns_spent": 1 if needs_turn else 0, "turn": turn_res, "encounter": wand}
 
         if action == "adjudicate":
-            raw_ruling = args.get("ruling")
-            raw_reason = args.get("reason")
-            raw_auth = args.get("authority", "referee_judgment")
-            if not isinstance(raw_ruling, str) or not raw_ruling.strip():
-                raise ValueError("adjudicate requires a non-empty 'ruling' string")
-            if not isinstance(raw_reason, str) or not raw_reason.strip():
-                raise ValueError("adjudicate requires a non-empty 'reason' string")
-            if not isinstance(raw_auth, str) or not raw_auth.strip():
-                raise ValueError("adjudicate requires a non-empty 'authority' string")
-
-            res_spec = args.get("resolution") or {"kind": "automatic"}
-            if not isinstance(res_spec, dict):
-                raise ValueError("adjudicate 'resolution' must be an object")
-            r_kind = str(res_spec.get("kind", "automatic")).strip().lower()
+            raw_ruling, raw_reason, raw_auth, res_spec, r_kind = self._validate_adjudicate_args(args)
             res_detail: dict[str, Any] = {"kind": r_kind}
             success = True
             if r_kind == "automatic":
                 pass
             elif r_kind == "d6":
                 tmax = int(res_spec.get("target_max", 3))
-                if tmax < 1 or tmax > 6:
-                    raise ValueError("d6 resolution target_max must be 1..6")
                 r = self.rng.stream("world").randint(1, 6)
                 success = r <= tmax
                 res_detail.update({"roll": r, "target_max": tmax})
@@ -1536,8 +1825,6 @@ class RefereeSession:
                 aid = str(res_spec.get("actor_id", self.party.leader_id))
                 actor = self.party.actors[aid]
                 ab = str(res_spec["ability"]).strip().lower()
-                if ab not in actor.abilities:
-                    raise ValueError(f"Unknown ability {ab!r}")
                 mod = max(-2, min(2, int(res_spec.get("modifier", 0))))
                 score = int(actor.abilities[ab])
                 r = self.rng.stream("world").randint(1, 20)
@@ -1566,20 +1853,9 @@ class RefereeSession:
                 )
                 success = ores["outcome"] in ("yes", "yes_but")
                 res_detail.update({"oracle": ores})
-            else:
-                raise ValueError(f"Unsupported adjudicate resolution kind: {r_kind!r}")
 
             eff_key = "on_success" if success else "on_failure"
-            eff = args.get(eff_key, {})
-            if eff is None:
-                eff = {}
-            if not isinstance(eff, dict):
-                raise ValueError(f"adjudicate '{eff_key}' must be an object")
-            allowed_eff = {"disengage_encounter", "set_distance", "set_posture", "consume_item", "advance_turns", "record_note"}
-            bad_eff = sorted(set(eff.keys()) - allowed_eff)
-            if bad_eff:
-                raise ValueError(f"Unsupported adjudicate effect key(s): {bad_eff}")
-
+            eff = args.get(eff_key) or {}
             applied: dict[str, Any] = {}
             if "consume_item" in eff:
                 cspec = eff["consume_item"]
@@ -1596,6 +1872,36 @@ class RefereeSession:
                     postures={aid: str(pspec["posture"])},
                     current_node_id=self.dungeon.current_node_id if self.party.phase == "dungeon" else None,
                 )
+            if "set_monster_prone" in eff:
+                if self.encounter is None or not self.encounter.active:
+                    raise ValueError("adjudicate 'set_monster_prone' requires an active encounter")
+                mpr = eff["set_monster_prone"]
+                tid = str(mpr["target_id"])
+                rds = max(1, min(3, int(mpr.get("rounds", 1))))
+                tgt = next((m for m in self.encounter.living_monsters() if m.instance_id == tid), None)
+                if tgt is None:
+                    raise ValueError(f"Unknown or inactive monster target_id: {tid!r}")
+                tgt.prone_rounds = rds
+                applied["monster_prone"] = {"target_id": tid, "rounds": rds}
+            if "set_next_attack_mod" in eff:
+                nmod = eff["set_next_attack_mod"]
+                val = max(-2, min(2, int(nmod["mod"])))
+                if "actor_id" in nmod:
+                    aid = str(nmod["actor_id"])
+                    actor = self.party.actors[aid]
+                    if not actor.is_alive:
+                        raise ValueError(f"Dead actor {aid!r} cannot receive next_attack_mod")
+                    actor.active_effects["next_attack_mod"] = val
+                    applied["next_attack_mod"] = {"actor_id": aid, "mod": val}
+                else:
+                    if self.encounter is None or not self.encounter.active:
+                        raise ValueError("adjudicate monster 'set_next_attack_mod' requires an active encounter")
+                    tid = str(nmod["target_id"])
+                    tgt = next((m for m in self.encounter.living_monsters() if m.instance_id == tid), None)
+                    if tgt is None:
+                        raise ValueError(f"Unknown or inactive monster target_id: {tid!r}")
+                    tgt.next_attack_mod = val
+                    applied["next_attack_mod"] = {"target_id": tid, "mod": val}
             if "set_distance" in eff:
                 if self.encounter is None or not self.encounter.active:
                     raise ValueError("adjudicate 'set_distance' requires an active encounter")
@@ -1627,6 +1933,18 @@ class RefereeSession:
                     action="adjudicate",
                     wandering_enabled=self.wandering_enabled,
                 )
+            if eff.get("advance_combat_round"):
+                if self.encounter is None or not self.encounter.active:
+                    raise ValueError("adjudicate 'advance_combat_round' requires an active encounter")
+                c_res = self.turns.record_combat_round(
+                    self.party,
+                    self.rng.stream("dungeon"),
+                    self.ruleset,
+                    round_num=self.encounter.round_num,
+                    wandering_enabled=self.wandering_enabled,
+                )
+                self.encounter.round_num += 1
+                applied["combat_clock"] = c_res
             if "record_note" in eff:
                 ns = eff["record_note"]
                 nargs = {"scope": "session", "visibility": "referee", "text": str(ns)} if isinstance(ns, str) else dict(ns)
@@ -1634,9 +1952,9 @@ class RefereeSession:
 
             adj_rec = {
                 "adjudication_id": f"A{len(self.adjudications) + 1:03d}",
-                "ruling": raw_ruling.strip(),
-                "reason": raw_reason.strip(),
-                "authority": raw_auth.strip(),
+                "ruling": raw_ruling,
+                "reason": raw_reason,
+                "authority": raw_auth,
                 "resolution": res_detail,
                 "success": success,
                 "applied_effects": applied,
@@ -1760,7 +2078,7 @@ class RefereeSession:
                 if self.turns.is_in_darkness() and ex["target_id"] is None:
                     raise PermissionError("Cannot map into unexplored territory without light")
                 dist = int(ex.get("distance_ft") or 60)
-                tcost = self.turns.move_turn_cost(dist, self.party, self.ruleset)
+                pm = self.turns.preview_move(dist, self.party, self.ruleset)
                 return {
                     "ok": True,
                     "dry_run": True,
@@ -1768,8 +2086,10 @@ class RefereeSession:
                     "exit_id": ex["exit_id"],
                     "explored": bool(ex.get("traversed")),
                     "distance_ft": dist,
-                    "estimated_turns": tcost,
-                    "effective_feet_per_turn": self.turns.effective_feet_per_turn(self.party, self.ruleset),
+                    "estimated_turns": pm["turns_ticked"],
+                    "turn_feet_before": pm["turn_feet_before"],
+                    "turn_feet_after": pm["turn_feet_after"],
+                    "effective_feet_per_turn": pm["effective_feet_per_turn"],
                 }
             except Exception as exc:
                 return {"ok": False, "dry_run": True, "action": action, "error": type(exc).__name__, "detail": str(exc)}
@@ -1793,6 +2113,22 @@ class RefereeSession:
                     act_name = str(it.get("action", "melee"))
                     if act_name not in combat_mod._ALLOWED_COMBAT_ACTIONS:
                         raise ValueError(f"Unknown combat action {act_name!r} for {aid}")
+                    if act_name == "handoff":
+                        to_id = str(it.get("to_actor_id", ""))
+                        if not to_id or to_id not in self.party.actors or to_id == aid or not self.party.actors[to_id].is_alive:
+                            raise ValueError(f"handoff for {aid} requires a valid living 'to_actor_id'")
+                        if not str(it.get("item_id", "")).strip():
+                            raise ValueError(f"handoff for {aid} requires 'item_id'")
+                    if act_name == "pickup":
+                        if not str(it.get("item_id", "")).strip():
+                            raise ValueError(f"pickup for {aid} requires 'item_id'")
+                        from_id = it.get("from_actor_id")
+                        if from_id is not None:
+                            fid = str(from_id)
+                            if fid not in self.party.actors:
+                                raise ValueError(f"Unknown from_actor_id in pickup intent: {fid!r}")
+                            if self.party.actors[fid].is_alive:
+                                raise ValueError(f"pickup from living ally {fid!r} requires handoff instead")
                     by_id[aid] = it
                 active_pcs = [
                     a for a in self.party.living_members()
@@ -1827,15 +2163,68 @@ class RefereeSession:
             except Exception as exc:
                 return {"ok": False, "dry_run": True, "action": action, "error": type(exc).__name__, "detail": str(exc)}
 
-        if action in ("search_room", "search_secret", "listen", "listen_door", "force_door", "disarm_trap", "parley", "oracle_yes_no", "oracle_spark", "adjudicate"):
-            return {
-                "ok": True,
-                "dry_run": True,
-                "action": action,
-                "phase": self.party.phase,
-                "params": args,
-                "note": "Check requires RNG resolution on dispatch; no state changed or hidden info revealed.",
-            }
+        if action == "party_turn":
+            try:
+                decls, needs_turn = self._validate_party_turn_args(args)
+                return {
+                    "ok": True,
+                    "dry_run": True,
+                    "action": action,
+                    "estimated_turns": 1 if needs_turn else 0,
+                    "declarations": decls,
+                    "note": "Validated without rolling search/listen dice or revealing hidden clues.",
+                }
+            except Exception as exc:
+                return {"ok": False, "dry_run": True, "action": action, "error": type(exc).__name__, "detail": str(exc)}
+
+        if action == "adjudicate":
+            try:
+                ruling, _, auth, res_spec, r_kind = self._validate_adjudicate_args(args)
+                return {
+                    "ok": True,
+                    "dry_run": True,
+                    "action": action,
+                    "ruling": ruling,
+                    "authority": auth,
+                    "resolution_kind": r_kind,
+                    "note": "Validated resolution and on_success/on_failure schemas without rolling or mutating state.",
+                }
+            except Exception as exc:
+                return {"ok": False, "dry_run": True, "action": action, "error": type(exc).__name__, "detail": str(exc)}
+
+        if action in (
+            "search_room",
+            "search_secret",
+            "listen",
+            "listen_door",
+            "force_door",
+            "disarm_trap",
+            "take_treasure",
+            "loot_fallen",
+            "rest_turn",
+            "use_item",
+            "cast_spell",
+            "parley",
+            "oracle_yes_no",
+            "oracle_spark",
+            "answer_riddle",
+            "add_retainer",
+            "sweeten_hire",
+            "level_up",
+            "apply_heir",
+        ):
+            try:
+                self._validate_dry_run_preconditions(action, args)
+                return {
+                    "ok": True,
+                    "dry_run": True,
+                    "action": action,
+                    "phase": self.party.phase,
+                    "params": args,
+                    "note": "Check requires RNG resolution on dispatch; no state changed or hidden info revealed.",
+                }
+            except Exception as exc:
+                return {"ok": False, "dry_run": True, "action": action, "error": type(exc).__name__, "detail": str(exc)}
 
         snap = self._snapshot()
         try:
@@ -1864,21 +2253,36 @@ class RefereeSession:
     def player_view(self) -> dict[str, Any]:
         """Sanitized detached public state masking hidden enemy stats, loyalty, and unrevealed cards."""
         cur = self.dungeon.current_node()
-        visible_exits = [
-            {
-                "exit_id": ex["exit_id"],
-                "wall": ex["wall"],
-                "explored": bool(ex.get("traversed", False)),
-                "target_id": ex["target_id"] if ex.get("traversed") else None,
-                "is_door": ex["is_door"],
-                "door_state": ex.get("door_state", "open"),
-                "is_stairs": ex.get("is_stairs", False),
-                "stairs_delta_depth": ex.get("stairs_delta_depth", 0),
-                "visible_from": ex.get("visible_from", ""),
-            }
-            for ex in cur.exits
-            if (not ex["is_secret"]) or ex["secret_found"]
-        ]
+        if self.party.phase == "dungeon":
+            self.turns.sync_light_carrier_death(self.party, cur.node_id)
+        visible_exits = []
+        for ex in cur.exits:
+            if ex["is_secret"] and not ex["secret_found"]:
+                continue
+            raw_door_state = str(ex.get("door_state", "open"))
+            masked_door_state = (
+                "closed"
+                if (
+                    ex.get("is_door")
+                    and raw_door_state in ("stuck", "locked", "barred")
+                    and not ex.get("door_state_known")
+                    and not ex.get("traversed")
+                )
+                else raw_door_state
+            )
+            visible_exits.append(
+                {
+                    "exit_id": ex["exit_id"],
+                    "wall": ex["wall"],
+                    "explored": bool(ex.get("traversed", False)),
+                    "target_id": ex["target_id"] if ex.get("traversed") else None,
+                    "is_door": ex["is_door"],
+                    "door_state": masked_door_state,
+                    "is_stairs": ex.get("is_stairs", False),
+                    "stairs_delta_depth": ex.get("stairs_delta_depth", 0),
+                    "visible_from": ex.get("visible_from", ""),
+                }
+            )
         encounter_pub = self.encounter.observable_summary(self.party, self.ruleset) if (self.encounter and self.encounter.active) else None
         room_treasure: dict[str, Any] | None = None
         if cur.treasure and not cur.treasure.get("claimed"):
@@ -1886,6 +2290,13 @@ class RefereeSession:
                 room_treasure = {"guarded": True}
             elif cur.treasure_guarded_by_truce:
                 room_treasure = {"guarded_by_truce": True}
+            elif cur.treasure.get("sealed_container") or (
+                cur.trap
+                and cur.trap.get("trigger_on") == "take_treasure"
+                and not cur.trap.get("triggered")
+                and not cur.trap.get("disarmed")
+            ):
+                room_treasure = {"present": True, "sealed_container": True}
             else:
                 room_treasure = {
                     "gp": cur.treasure.get("gp", 0),
@@ -1910,7 +2321,7 @@ class RefereeSession:
             legal_actions = ["move_to", "party_turn", "search_room", "listen", "examine", "rest_turn", "light_source", "extinguish_light", "set_formation", "transfer", "drop_treasure", "cast_spell", "use_item", "equip_weapon", "record_note", "adjudicate"]
             if room_treasure and not room_treasure.get("guarded_by_truce"):
                 legal_actions.append("take_treasure")
-            if cur.trap and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
+            if cur.trap and cur.trap.get("discovered") and not cur.trap.get("disarmed") and not cur.trap.get("triggered"):
                 legal_actions.append("disarm_trap")
             if active_riddle:
                 legal_actions.append("answer_riddle")
@@ -1930,10 +2341,12 @@ class RefereeSession:
                 "phase": self.party.phase,
                 "turn_num": self.turns.turn_num,
                 "campaign_turns_total": self.turns.campaign_turns_total,
+                "turn_feet_used": self.turns.turn_feet_used,
                 "depth": self.turns.depth,
                 "light_source": "magic" if (self.turns.permanent_light or self.turns.magic_light_turns > 0) else self.turns.light_source,
                 "light_turns_remaining": self.turns.light_turns_remaining,
                 "light_carrier_id": self.turns.light_carrier_id,
+                "light_dropped_node_id": self.turns.light_dropped_node_id,
                 "in_darkness": self.turns.is_in_darkness(),
                 "rest_debt": self.turns.rest_debt,
                 "max_debt_before_fatigue": int(self.ruleset.exploration["rest_rules"]["max_debt_before_fatigue"]),
@@ -1949,7 +2362,7 @@ class RefereeSession:
                 "members": [a.public_summary(self.ruleset) for a in self.party.actors.values()],
                 "current_room": {
                     "node_id": cur.node_id,
-                    "label": cur.label,
+                    "label": cur.public_label or cur.label,
                     "description_brief": cur.description_brief,
                     "read_aloud": cur.read_aloud,
                     "on_enter_clues": list(cur.on_enter_clues),
@@ -2005,6 +2418,8 @@ class RefereeSession:
         ]
         return {
             "current_node_id": cur.node_id,
+            "current_node_label": cur.label,
+            "current_node_public_label": cur.public_label or cur.label,
             "current_node_referee_notes": cur.referee_notes,
             "sensed_nodes": unlocked,
             "current_node_notes": self._active_notes(node_id=cur.node_id, status="active"),
@@ -2038,7 +2453,11 @@ def audit_session(ledger: Ledger, deck: SealedDeck | None = None) -> dict[str, A
     pos_sit = sum(1 for m in sit_mods if m > 0)
     sit_skew = len(sit_mods) >= 5 and (pos_sit / len(sit_mods)) > 0.75
 
-    turns = [ev.payload["result"].get("turn", {}).get("campaign_turns_total") for ev in ledger.events if "turn" in ev.payload.get("result", {})]
+    turns = [
+        ev.payload["result"]["turn"].get("campaign_turns_total")
+        for ev in ledger.events
+        if isinstance(ev.payload.get("result", {}).get("turn"), dict)
+    ]
     turn_monotonic = all(turns[i] <= turns[i + 1] for i in range(len(turns) - 1)) if turns else True
 
     # Verify reaction logged at every spawned encounter & no illegal errors slipped through
@@ -2062,6 +2481,16 @@ def audit_session(ledger: Ledger, deck: SealedDeck | None = None) -> dict[str, A
         and reveals_valid
     )
 
+    recorded_notes = sum(1 for ev in ledger.events if ev.kind == "record_note")
+    adj_notes = sum(
+        1
+        for ev in ledger.events
+        if ev.kind == "adjudicate"
+        and isinstance(ev.payload.get("result", {}).get("applied_effects"), dict)
+        and "note" in ev.payload["result"]["applied_effects"]
+    )
+    init_notes = int(ledger.events[0].payload.get("result", {}).get("initial_notes_count", 0)) if has_genesis else 0
+
     return {
         "audit_passed": audit_passed,
         "events_count": len(ledger),
@@ -2073,7 +2502,8 @@ def audit_session(ledger: Ledger, deck: SealedDeck | None = None) -> dict[str, A
         "dead_actor_guard_ok": dead_guard_ok,
         "sealed_reveals_valid": reveals_valid,
         "oracle_queries": len(oracle_rows),
-        "notes_count": sum(1 for ev in ledger.events if ev.kind == "record_note"),
+        "notes_count": recorded_notes + adj_notes + init_notes,
+        "recorded_notes_count": recorded_notes,
         "adjudications_count": sum(1 for ev in ledger.events if ev.kind == "adjudicate"),
         "duplicate_fact_key_attempts": dup_attempts,
         "party_favorable_ratio": round(party_ratio, 3),

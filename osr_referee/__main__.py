@@ -14,6 +14,7 @@ from .campaign import (
     resolve_campaign_paths,
 )
 from .dungeon import load_sealed_deck_file
+from .mapping import render_ascii_map, render_svg_map
 from .module import load_module_file, load_world_state_file
 from .protocol import audit_session, replay_from_ledger, RefereeSession
 
@@ -57,9 +58,16 @@ def main(argv: list[str] | None = None) -> int:
     p_disp.add_argument("--action", required=True)
     p_disp.add_argument("--params", default="{}")
     p_disp.add_argument("--view", action="store_true", help="Also emit updated player_view in output")
+    p_disp.add_argument("--referee-view", action="store_true", help="Also emit updated referee_view in output")
     p_disp.add_argument("--dry-run", action="store_true", help="Validate and preview action without mutating ledger")
     p_disp.add_argument("--concise", action="store_true", help="Emit concise separated channels instead of verbose payload")
     _add_common_args(p_disp)
+
+    p_map = sub.add_parser("map", help="Render explored dungeon map in ASCII or SVG without exposing unvisited rooms")
+    p_map.add_argument("--format", choices=("ascii", "svg"), default="ascii")
+    p_map.add_argument("--depth", type=int, default=None)
+    p_map.add_argument("--out", type=Path, default=None, help="Optional output file path")
+    _add_common_args(p_map)
 
     p_view = sub.add_parser("view", help="Inspect sanitized player_view for a ledger")
     _add_common_args(p_view)
@@ -167,13 +175,43 @@ def main(argv: list[str] | None = None) -> int:
             }
             if args.view:
                 payload["player_view"] = after_view
+            if args.referee_view:
+                payload["referee_view"] = session.referee_view()
             print(_dump(payload, args.pretty))
         else:
             out["channels"] = channels
             if args.view:
                 out["player_view"] = after_view
+            if args.referee_view:
+                out["referee_view"] = session.referee_view()
             print(_dump(out, args.pretty))
         return 0 if out.get("ok", False) else 1
+
+    if args.cmd == "map":
+        target_depth = session.dungeon.current_node().depth if args.depth is None else int(args.depth)
+        rendered = (
+            render_svg_map(session.dungeon, depth=target_depth, include_unvisited=False)
+            if args.format == "svg"
+            else render_ascii_map(session.dungeon, depth=target_depth, include_unvisited=False)
+        )
+        visited_cnt = sum(1 for n in session.dungeon.nodes.values() if n.depth == target_depth and n.visited)
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered if rendered.endswith("\n") else rendered + "\n", encoding="utf-8")
+            print(
+                _dump(
+                    {
+                        "written": str(args.out),
+                        "format": args.format,
+                        "depth": target_depth,
+                        "visited_nodes": visited_cnt,
+                    },
+                    args.pretty,
+                )
+            )
+        else:
+            print(rendered, end="" if rendered.endswith("\n") else "\n")
+        return 0
 
     if args.cmd == "view":
         print(_dump(session.player_view(), args.pretty))

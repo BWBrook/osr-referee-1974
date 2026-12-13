@@ -2,9 +2,10 @@
 
 from .campaign import build_session_summary, format_dispatch_channels, render_summary_markdown, resolve_campaign_paths
 from .dice import DiceSpec, DiceStream, RngBank, parse_dice, roll_dice
-from .dungeon import DungeonGraph, SealedDeck, load_sealed_deck_file, render_ascii_map, validate_sealed_deck_spec
+from .dungeon import DungeonGraph, SealedDeck, load_sealed_deck_file, validate_sealed_deck_spec
 from .exploration import TurnState
 from .ledger import Event, Ledger
+from .mapping import render_ascii_map, render_svg_map
 from .module import (
     canonical_module_hash,
     canonical_world_state_hash,
@@ -48,6 +49,7 @@ __all__ = [
     "prepare_spells",
     "render_ascii_map",
     "render_summary_markdown",
+    "render_svg_map",
     "replay",
     "replay_from_ledger",
     "resolve_campaign_paths",

@@ -40,9 +40,10 @@ export OSR_WORLD_STATE=/path/to/state.json  # optional explicit override
 
 Subcommands:
 - `python3 -m osr_referee init --seed <seed> [--party-json party.json] [--force] [--pretty]` (refuses to overwrite a non-empty ledger unless `--force` is passed)
-- `python3 -m osr_referee dispatch --command-id <id> --action <action> --params '<json>' [--view] [--dry-run] [--concise] [--pretty]` (emits separated `channels`: `observed`, `referee_mechanics`, `delta`; `--dry-run` validates without rolling or writing)
+- `python3 -m osr_referee dispatch --command-id <id> --action <action> --params '<json>' [--view] [--referee-view] [--dry-run] [--concise] [--pretty]` (emits separated `channels`: `observed`, `referee_mechanics`, `delta`; `--dry-run` validates schemas and previews movement without rolling or leaking clues)
 - `python3 -m osr_referee view [--pretty]`
 - `python3 -m osr_referee sheet [--actor <id_or_name>] [--pretty]` (read-only saves, itemized load, gear condition, and posture)
+- `python3 -m osr_referee map [--format ascii|svg] [--depth N] [--out <path>] [--pretty]` (explored subgraph only, with `?` stubs and safe room labels)
 - `python3 -m osr_referee referee-view [--node-id <id>] [--pretty]`
 - `python3 -m osr_referee summary [--scope referee|player] [--markdown] [--out <path>] [--pretty]`
 - `python3 -m osr_referee audit [--pretty]`
@@ -72,14 +73,14 @@ Subcommands:
 | Action | Required Params | Notes |
 | --- | --- | --- |
 | `enter_dungeon` | — | Optional `light_source` (`"torch"`/`"lantern"`; lantern requires owning `lantern` + `oil_flasks > 0`), `entry_node_id`. |
-| `move_to` | `exit_id` or `exit_index` | Computes turn cost from `effective_feet_per_turn` (fatigue halves speed when `rest_debt > 5`). Marks exits `traversed`. |
+| `move_to` | `exit_id` or `exit_index` | Sub-turn walking accumulator (`turn_feet_used`) ticks a 10-minute turn when crossing `effective_feet_per_turn`. Marks exits `traversed`. |
 | `search_room` | — | `actor_id`. Always rolls `1d6` (`2/6`, `4/6` Elf), discovers room clues/keys and secret doors, costs 1 turn. |
 | `search_secret` | — | `actor_id`. Same `1d6` check focused on secret doors. |
 | `listen` / `listen_door` | — | Optional `exit_id`/`exit_index` (room-wide when omitted). `1/6` human, `2/6` demihuman, costs 1 turn. |
 | `examine` | `feature_id` | Inspects an interactive feature listed in `current_room.features_available`. |
 | `force_door` | `exit_id` or `exit_index` | `1–2/6` on stuck doors; loud noise triggers extra wandering check; fails on `barred`/`unbashable` doors. |
 | `unlock_door` | `exit_id` or `exit_index` | Opens locked door when a living member carries matching `requires_key`. |
-| `disarm_trap` | — | `1–3/6` to disarm active room/chest trap; rolling `4–6` springs it. |
+| `disarm_trap` | — | Optional `actor_id` (defaults to living leader). `1–3/6` to disarm; `4–6` springs the trap against `actor_id`. Costs 1 exploration turn (listed in `legal_actions` only once discovered). |
 | `take_treasure` | — | Optional `carrier_id`. Blocked while encounter is active or `truce` guards the hoard. Costs 1 turn when lifting `>= 100` coins. |
 | `transfer` | `from_actor_id`, `to_actor_id` | Optional `gp`, `ep`, `sp`, `cp`, `gems_count`, `item_id`, `oil_flasks`, `torches` between living members (handles equipped intact weapons and transfers live lantern carrier). |
 | `drop_treasure` | `actor_id` | Optional `gp`, `ep`, `sp`, `cp`, `gems_count`, `item_id` (including equipped weapons or lantern). Leaves reclaimable room cache. |
@@ -87,7 +88,7 @@ Subcommands:
 | `loot_fallen` | `from_actor_id` | Optional `to_actor_id`. Recovers coins, keys, items, lantern, oil, torches, and intact weapon from a dead member (1 turn). |
 | `set_formation` | — | Optional `order` (full list of actor IDs) and `postures` (`{actor_id: "front"\|"rear"\|"guarding"}`). Monsters target front-rank actors while any stand. |
 | `party_turn` | `declarations` | Runs coordinated compatible room actions (`examine`, `listen`, `search_room`, `search_secret`, `guard`, `wait`) by distinct actors at a cost of 0 turns (examine/guard/wait only) or at most 1 exploration turn total. |
-| `adjudicate` | `ruling`, `reason` | Optional `authority`, `resolution` (`automatic`, `d6`, `ability_check`, `save`, `oracle`), and `on_success`/`on_failure` (`disengage_encounter`, `set_distance`, `set_posture`, `consume_item`, `advance_turns`, `record_note`). Logged and audited in ledger. |
+| `adjudicate` | `ruling`, `reason` | Optional `authority`, `resolution` (`automatic`, `d6`, `ability_check`, `save`, `oracle`), and `on_success`/`on_failure` (`disengage_encounter`, `set_distance`, `set_posture`, `set_monster_prone`, `set_next_attack_mod`, `advance_combat_round`, `consume_item`, `advance_turns`, `record_note`). Logged and audited in ledger. |
 | `light_source` / `extinguish_light` | `source` (on light) | Lights torch/lantern or extinguishes active light immediately. |
 | `rest_turn` | — | Clears `rest_debt` (`1` turn per `6` exploring). |
 | `answer_riddle` | `answer` | Resolves active room `riddle_gate`. |
@@ -99,6 +100,38 @@ Subcommands:
 ### Combat & Encounter Resolution
 - **`parley`:** Optional `approach`, `offer_gp`, `situational_mod` (`-2..+2`), `reason`. Uses `2d6 + CHA + bribe_mod + situational_mod`. Allows at most one follow-up bribe if `uncertain`. Truce closes hostility without awarding monster XP and leaves guarded room treasure protected.
 - **`combat_round`:** `intents: [{"actor_id": ..., "action": ...}]` plus optional `situational_mod` & `reason` for morale. Unknown keys, unknown actions, or mixed `flee` fail atomically without substituting attacks. Supported actor `action`s:
-  - `melee` (optional `target_id`), `missile` (optional `target_id`; requires front screen when `engaged: true`), `parry`, `turn` (Cleric vs undead), `spell` (`spell_id`, optional `target_id`, `reversed`), `use_item` (`item_id`), `equip_weapon` (`weapon_id`), `handoff` (`to_actor_id`, `item_id`), `withdraw` (`to: "rear"` OR `escape_exit_id`; screened by front rank or suffers 1 parting attack), `wait`, `flee` (unanimous active party; blocked during Round-1 hostile surprise; `1–4/6` base evasion or `1–5/6` faster or with an owned consumed distraction via `distraction_item` / `distraction_rations` / `distraction_coins_gp` / `distraction_drop`).
+  - `melee` (optional `target_id`), `missile` (optional `target_id`; requires front screen when `engaged: true`), `parry`, `turn` (Cleric vs undead), `spell` (`spell_id`, optional `target_id`, `reversed`), `use_item` (`item_id`), `equip_weapon` (`weapon_id`), `pickup` (`item_id`, optional dead `from_actor_id` to recover fallen ally weapons/lantern or room floor items), `handoff` (`to_actor_id`, `item_id`), `withdraw` (`to: "rear"` OR `escape_exit_id`; screened by front rank or suffers 1 parting attack), `wait`, `flee` (unanimous active party; blocked during Round-1 hostile surprise; `1–4/6` base evasion or `1–5/6` faster or with an owned consumed distraction via `distraction_item` / `distraction_rations` / `distraction_coins_gp` / `distraction_drop`).
 - **`combat_until`:** Runs up to `max_rounds` (`10`) of identical `intents`, halting automatically on encounter end, reinforcements, casualty or `hp <= stop_hp`, weapon breakage, or monster special effects (including on `parting_attacks`).
 - **Combat Clock & Morale:** Combat advances 1 minute per round across fights, ticking 1 exploration turn every **10** combat rounds (`noise` wandering checks roll every 3 rounds without extra lamp burn). Non-mindless solitary monsters check morale once at `<= 50%` HP; retainer gear-loss checks fire only on the affected retainer (`orderly_retreat` withdraws from this encounter; `chaotic_rout` lasts until surface). Slain, dispelled, and routed monsters award `100 XP / HD`; truce awards `0`.
+
+## Concrete JSON Examples
+
+`party_turn` (coordinated room actions):
+
+```json
+{
+  "declarations": [
+    {"actor_id": "pc_1", "task": "examine", "feature_id": "stone_chest"},
+    {"actor_id": "ret_1", "task": "guard"},
+    {"actor_id": "ret_2", "task": "search_room"}
+  ]
+}
+```
+
+`adjudicate` (tactical shield-rush knockdown with both `on_success` and `on_failure` objects):
+
+```json
+{
+  "ruling": "Knock goblin Spearman off balance into mud",
+  "reason": "Heavy warrior charges short slick slope",
+  "authority": "referee_judgment",
+  "resolution": {"kind": "ability_check", "actor_id": "pc_1", "ability": "str", "modifier": 1},
+  "on_success": {
+    "set_monster_prone": {"target_id": "M_5_R7_m1", "rounds": 1},
+    "record_note": {"scope": "session", "visibility": "public", "text": "Spearman knocked prone in the mire."}
+  },
+  "on_failure": {
+    "set_next_attack_mod": {"actor_id": "pc_1", "mod": -1}
+  }
+}
+```

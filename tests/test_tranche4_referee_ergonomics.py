@@ -484,7 +484,8 @@ class TestTranche4RefereeErgonomics(unittest.TestCase):
                 ).stdout
             )
             self.assertTrue(dry["dry_run"])
-            self.assertEqual(dry["estimated_turns"], 1)
+            self.assertEqual(dry["estimated_turns"], 0)
+            self.assertEqual(dry["turn_feet_after"], dry["distance_ft"])
 
             pt = json.loads(
                 subprocess.run(

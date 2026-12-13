@@ -46,6 +46,8 @@ class MonsterInstance:
     paralyzed: bool = False
     fled: bool = False
     xp_awarded: bool = False
+    prone_rounds: int = 0
+    next_attack_mod: int = 0
 
 
 def _award_defeated_xp(encounter: "Encounter", mon: MonsterInstance) -> None:
@@ -343,8 +345,10 @@ def resolve_actor_melee_attack(
     extra_hit_mod: int = 0,
     prone_target: bool = False,
     use_sweep_l1_row: bool = False,
+    allow_dead_attacker: bool = False,
+    allow_dead_target: bool = False,
 ) -> dict[str, Any]:
-    if not actor.is_alive or not target.is_alive:
+    if (not actor.is_alive and not allow_dead_attacker) or (not target.is_alive and not allow_dead_target):
         return {"hit": False, "damage": 0, "skipped": True}
     if actor.weapon_corroded:
         return {"hit": False, "damage": 0, "skipped": "weapon_corroded"}
@@ -535,8 +539,10 @@ def resolve_monster_melee_attack(
     extra_hit_mod: int = 0,
     prone_target: bool = False,
     attack_idx: int = 0,
+    allow_dead_attacker: bool = False,
+    allow_dead_target: bool = False,
 ) -> dict[str, Any]:
-    if not monster.is_alive or not target.is_alive:
+    if (not monster.is_alive and not allow_dead_attacker) or (not target.is_alive and not allow_dead_target):
         return {"hit": False, "damage": 0, "skipped": True}
 
     target_armor_before = target.armor_type
@@ -1013,6 +1019,7 @@ _ALLOWED_COMBAT_ACTIONS = {
     "turn",
     "use_item",
     "equip_weapon",
+    "pickup",
     "spell",
     "wait",
     "flee",
@@ -1034,6 +1041,7 @@ _ALLOWED_INTENT_KEYS = {
     "escape_exit_id",
     "to",
     "to_actor_id",
+    "from_actor_id",
 }
 
 
@@ -1075,6 +1083,16 @@ def resolve_combat_round(
                 raise ValueError(f"handoff for {aid} requires a valid living 'to_actor_id'")
             if not str(raw_it.get("item_id", "")).strip():
                 raise ValueError(f"handoff for {aid} requires 'item_id'")
+        if act_name == "pickup":
+            if not str(raw_it.get("item_id", "")).strip():
+                raise ValueError(f"pickup for {aid} requires 'item_id'")
+            from_id = raw_it.get("from_actor_id")
+            if from_id is not None:
+                fid = str(from_id)
+                if fid not in party.actors:
+                    raise ValueError(f"Unknown from_actor_id in pickup intent: {fid!r}")
+                if party.actors[fid].is_alive:
+                    raise ValueError(f"pickup from living ally {fid!r} requires handoff instead")
         by_actor_intent[aid] = raw_it
 
     living_pcs = [
@@ -1231,7 +1249,7 @@ def resolve_combat_round(
     pc_took_damage: set[str] = set()
     rusted_retainer_ids: set[str] = set()
 
-    def _run_pc_phase(sim_snap: dict[str, bool] | None = None) -> None:
+    def _run_pc_phase(sim_snap: dict[str, bool] | None = None, mon_sim_snap: dict[str, bool] | None = None) -> None:
         for actor in living_pcs:
             if not actor.is_alive and not (sim_snap and sim_snap.get(actor.actor_id)):
                 continue
@@ -1247,6 +1265,102 @@ def resolve_combat_round(
                     pc_results.append({"actor_id": actor.actor_id, "action": "handoff", "to_actor_id": to_id, "item_id": item_id})
                 except ValueError:
                     pc_results.append({"actor_id": actor.actor_id, "action": "handoff", "failed": "item_no_longer_held", "to_actor_id": to_id, "item_id": item_id})
+                continue
+            if act == "pickup":
+                item_id = str(intent["item_id"])
+                req_from = intent.get("from_actor_id")
+                corpses = (
+                    [party.actors[str(req_from)]]
+                    if req_from is not None
+                    else [a for a in party.actors.values() if not a.is_alive]
+                )
+                picked_source: str | None = None
+                equipped = False
+
+                def _receive_combat_item(iid: str) -> bool:
+                    needs_wep = not actor.weapon_id or actor.weapon_broken or actor.weapon_corroded
+                    allowed_wep = ruleset.class_spec(actor.char_class)["allowed_weapons"]
+                    can_wield = iid in ruleset.combat["melee_weapons"] and (
+                        not isinstance(allowed_wep, list) or iid in allowed_wep
+                    )
+                    if needs_wep and can_wield:
+                        actor.weapon_id = iid
+                        actor.weapon_broken = False
+                        actor.weapon_corroded = False
+                        actor.weapon_silver = False
+                        return True
+                    actor.items.append(iid)
+                    return False
+
+                for corpse in corpses:
+                    if item_id == "lantern" and corpse.has_lantern:
+                        corpse.has_lantern = False
+                        if "lantern" in corpse.misc_items:
+                            corpse.misc_items.remove("lantern")
+                        actor.has_lantern = True
+                        if "lantern" not in actor.misc_items:
+                            actor.misc_items.append("lantern")
+                        if (
+                            turn_state.light_source == "lantern"
+                            and turn_state.light_turns_remaining > 0
+                            and (
+                                turn_state.light_carrier_id == corpse.actor_id
+                                or (turn_state.light_carrier_id is None and turn_state.light_dropped_node_id == dungeon.current_node_id)
+                            )
+                        ):
+                            turn_state.light_carrier_id = actor.actor_id
+                            turn_state.light_dropped_node_id = None
+                        picked_source = corpse.actor_id
+                        break
+                    if item_id == corpse.weapon_id and not corpse.weapon_broken and not corpse.weapon_corroded:
+                        corpse.weapon_id = None
+                        corpse.weapon_silver = False
+                        corpse.weapon_magic_bonus = 0
+                        equipped = _receive_combat_item(item_id)
+                        picked_source = corpse.actor_id
+                        break
+                    if item_id in corpse.items:
+                        corpse.items.remove(item_id)
+                        equipped = _receive_combat_item(item_id)
+                        picked_source = corpse.actor_id
+                        break
+                    if item_id in corpse.magic_items:
+                        corpse.magic_items.remove(item_id)
+                        actor.magic_items.append(item_id)
+                        picked_source = corpse.actor_id
+                        break
+
+                if picked_source is None and req_from is None:
+                    cur = dungeon.current_node()
+                    if cur.treasure and not cur.treasure.get("claimed"):
+                        keys = cur.treasure.get("key_items", [])
+                        mag = cur.treasure.get("magic_items", [])
+                        if item_id in keys:
+                            keys.remove(item_id)
+                            equipped = _receive_combat_item(item_id)
+                            picked_source = cur.node_id
+                        elif item_id in mag:
+                            mag.remove(item_id)
+                            actor.magic_items.append(item_id)
+                            picked_source = cur.node_id
+
+                if picked_source is not None:
+                    pc_results.append({
+                        "actor_id": actor.actor_id,
+                        "action": "pickup",
+                        "picked_up": True,
+                        "item_id": item_id,
+                        "source": picked_source,
+                        "equipped": equipped,
+                    })
+                else:
+                    pc_results.append({
+                        "actor_id": actor.actor_id,
+                        "action": "pickup",
+                        "picked_up": False,
+                        "failed": "item_not_found",
+                        "item_id": item_id,
+                    })
                 continue
             if act == "withdraw":
                 to_target = str(intent.get("to", "")).strip().lower()
@@ -1380,14 +1494,18 @@ def resolve_combat_round(
                 living = encounter.living_monsters()
                 target = next((m for m in living if m.instance_id == intent.get("target_id")), living[0])
                 shots = 2 if (actor.missile_weapon_id in ("short_bow", "long_bow", "composite_bow") and actor.level >= 1) else 1
+                next_mod = int(actor.active_effects.pop("next_attack_mod", 0))
                 shot_res = []
-                for _ in range(shots):
+                for idx in range(shots):
                     if not target.is_alive:
                         cur_l = encounter.living_monsters()
                         if not cur_l:
                             break
                         target = cur_l[0]
-                    sr = resolve_missile_attack(actor, target, encounter.distance_ft, combat_rng, ruleset, extra_hit_mod=env_hit_mod)
+                    sr = resolve_missile_attack(
+                        actor, target, encounter.distance_ft, combat_rng, ruleset,
+                        extra_hit_mod=env_hit_mod + (next_mod if idx == 0 else 0),
+                    )
                     if sr.get("hit") and not sr.get("target_alive"):
                         _award_defeated_xp(encounter, target)
                     shot_res.append({"target_id": target.instance_id, **sr})
@@ -1407,6 +1525,7 @@ def resolve_combat_round(
             has_usable_wep = bool(actor.weapon_id and not actor.weapon_broken and not actor.weapon_corroded)
             wc_count, _, _, _ = _wc_pair_modifiers(actor.weapon_id, None if target.weapon_id is None else target.weapon_id, encounter.round_num, ruleset) if has_usable_wep else (1, False, False, 0)
             attacks_allowed = max(sweep_count, wc_count)
+            next_mod = int(actor.active_effects.pop("next_attack_mod", 0))
             hits = []
             for idx in range(attacks_allowed):
                 cur_living = encounter.living_monsters()
@@ -1416,7 +1535,15 @@ def resolve_combat_round(
                 if idx > 0 and sweep_count > wc_count and not cur_t.sweep_eligible:
                     break
                 res = resolve_actor_melee_attack(
-                    actor, cur_t, combat_rng, ruleset, extra_hit_mod=env_hit_mod, use_sweep_l1_row=(sweep_count > 1 and cur_t.sweep_eligible)
+                    actor,
+                    cur_t,
+                    combat_rng,
+                    ruleset,
+                    extra_hit_mod=env_hit_mod + (next_mod if idx == 0 else 0),
+                    prone_target=(cur_t.prone_rounds > 0),
+                    use_sweep_l1_row=(sweep_count > 1 and cur_t.sweep_eligible),
+                    allow_dead_attacker=bool(sim_snap and sim_snap.get(actor.actor_id)),
+                    allow_dead_target=bool(mon_sim_snap and mon_sim_snap.get(cur_t.instance_id)),
                 )
                 split = res.pop("split_spawn", None)
                 if split is not None and len(encounter.monsters) < 8:
@@ -1426,7 +1553,12 @@ def resolve_combat_round(
                 hits.append({"target_id": cur_t.instance_id, "wc_attacks": attacks_allowed, **res})
             pc_results.append({"actor_id": actor.actor_id, "action": "melee", "attacks": hits})
 
-    def _run_monster_phase(sim_snap: dict[str, bool] | None = None, zombies_only: bool = False, non_zombies_only: bool = False) -> None:
+    def _run_monster_phase(
+        sim_snap: dict[str, bool] | None = None,
+        pc_sim_snap: dict[str, bool] | None = None,
+        zombies_only: bool = False,
+        non_zombies_only: bool = False,
+    ) -> None:
         mon_morale_bonus = encounter.morale_bonus_next_round
         for mon in list(encounter.monsters):
             if not mon.is_alive and not (sim_snap and sim_snap.get(mon.instance_id)):
@@ -1444,7 +1576,7 @@ def resolve_combat_round(
             all_present = [
                 a for a in party.actors.values()
                 if (a.is_alive and not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn")
-                or (sim_snap and sim_snap.get(a.actor_id))
+                or (pc_sim_snap and pc_sim_snap.get(a.actor_id))
             ]
             if not all_present:
                 break
@@ -1459,9 +1591,12 @@ def resolve_combat_round(
                 def_wep = None if (target.weapon_broken or target.weapon_corroded or not target.weapon_id) else target.weapon_id
                 wc_count, _, _, _ = _wc_pair_modifiers(mon.weapon_id, def_wep, encounter.round_num, ruleset)
             atk_count = max(mon.attacks, wc_count)
+            mon_prone_pen = -2 if mon.prone_rounds > 0 else 0
+            mon_next_mod = mon.next_attack_mod
+            mon.next_attack_mod = 0
 
             for ai in range(atk_count):
-                if not target.is_alive and not (sim_snap and sim_snap.get(target.actor_id)):
+                if not target.is_alive and not (pc_sim_snap and pc_sim_snap.get(target.actor_id)):
                     avail = [
                         a for a in party.living_members()
                         if not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn"
@@ -1479,8 +1614,16 @@ def resolve_combat_round(
                     if can_parry:
                         parry_pen = int(ruleset.combat["weapon_class_rules"]["parry_penalty"])
 
+                round_mod = parry_pen + mon_morale_bonus + mon_prone_pen + (mon_next_mod if ai == 0 else 0)
                 res = resolve_monster_melee_attack(
-                    mon, target, combat_rng, ruleset, extra_hit_mod=parry_pen + mon_morale_bonus, attack_idx=ai
+                    mon,
+                    target,
+                    combat_rng,
+                    ruleset,
+                    extra_hit_mod=round_mod,
+                    attack_idx=ai,
+                    allow_dead_attacker=bool(sim_snap and sim_snap.get(mon.instance_id)),
+                    allow_dead_target=bool(pc_sim_snap and pc_sim_snap.get(target.actor_id)),
                 )
                 if res.get("hit"):
                     pc_took_damage.add(target.actor_id)
@@ -1490,7 +1633,15 @@ def resolve_combat_round(
                         target.weapon_broken = True
                         res["defender_weapon_broken"] = True
                 elif parry_pen < 0 and delta >= int(ruleset.combat["weapon_class_rules"]["parry_counter_delta"]) and res.get("roll") is not None:
-                    counter = resolve_actor_melee_attack(target, mon, combat_rng, ruleset, extra_hit_mod=env_hit_mod)
+                    counter = resolve_actor_melee_attack(
+                        target,
+                        mon,
+                        combat_rng,
+                        ruleset,
+                        extra_hit_mod=env_hit_mod,
+                        prone_target=(mon.prone_rounds > 0),
+                        allow_dead_target=bool(sim_snap and sim_snap.get(mon.instance_id)),
+                    )
                     if counter.get("hit") and not counter.get("target_alive"):
                         _award_defeated_xp(encounter, mon)
                     res["counter_attack"] = counter
@@ -1504,10 +1655,10 @@ def resolve_combat_round(
         _run_pc_phase()
     elif simultaneous:
         pc_snap = {a.actor_id: (a.is_alive and not a.shaken_fled and not a.encounter_withdrawn and a.posture != "withdrawn") for a in party.actors.values()}
-        mon_snap = {m.instance_id: m.is_alive for m in encounter.monsters}
-        _run_pc_phase(sim_snap=pc_snap)
-        _run_monster_phase(sim_snap=mon_snap, non_zombies_only=True)
-        _run_monster_phase(sim_snap=mon_snap, zombies_only=True)
+        mon_snap = {m.instance_id: (m.is_alive and not m.turned and not m.asleep and not m.charmed and not m.paralyzed and not m.fled) for m in encounter.monsters}
+        _run_pc_phase(sim_snap=pc_snap, mon_sim_snap=mon_snap)
+        _run_monster_phase(sim_snap=mon_snap, pc_sim_snap=pc_snap, non_zombies_only=True)
+        _run_monster_phase(sim_snap=mon_snap, pc_sim_snap=pc_snap, zombies_only=True)
     else:
         lead_pc = next((a for a in living_pcs if a.posture == "front"), living_pcs[0] if living_pcs else None)
         lead_mon = encounter.living_monsters()[0] if encounter.living_monsters() else None
@@ -1531,7 +1682,10 @@ def resolve_combat_round(
     # Clear one-round press_advantage bonus before checking morale for next round
     encounter.morale_bonus_next_round = 0
 
-    # End-of-round monster regeneration
+    # End-of-round monster regeneration & prone recovery
+    for mon in encounter.monsters:
+        if mon.prone_rounds > 0:
+            mon.prone_rounds = max(0, mon.prone_rounds - 1)
     for mon in encounter.living_monsters():
         if "regenerates_1hp_round" in mon.special and mon.hp < mon.max_hp:
             mon.hp += 1
